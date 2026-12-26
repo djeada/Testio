@@ -73,6 +73,8 @@ class ExecutionManager:
             execution_output=execution_output,
             use_regex=data.use_regex,
             unordered=data.unordered,
+            ignore_whitespace=data.ignore_whitespace,
+            float_tolerance=data.float_tolerance,
         )
 
         comparator = OutputComparator()

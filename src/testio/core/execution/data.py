@@ -23,7 +23,7 @@ class ExecutionManagerInputData:
     command: str = ""
     input: List[str] = field(default_factory=list)
     output: List[str] = field(default_factory=list)
-    timeout: int = 0
+    timeout: float = 0
     use_regex: bool = False
     interleaved: bool = False
     unordered: bool = False
@@ -35,6 +35,8 @@ class ExecutionManagerInputData:
     cwd: str = ""
     # Go binaries reserve large virtual address ranges even for small programs.
     limit_address_space: bool = True
+    ignore_whitespace: bool = False
+    float_tolerance: float | None = None
 
 
 @dataclass
@@ -45,7 +47,7 @@ class ExecutionInputData:
 
     command: str = ""
     input: str = ""
-    timeout: int = 0
+    timeout: float = 0
     cwd: str = ""
     limit_address_space: bool = True
 
@@ -89,6 +91,8 @@ class ComparisonInputData:
     execution_output: ExecutionOutputData = field(default_factory=ExecutionOutputData)
     use_regex: bool = False
     unordered: bool = False
+    ignore_whitespace: bool = False
+    float_tolerance: float | None = None
 
 
 class ComparisonResult(Enum):
@@ -263,6 +267,8 @@ class ExecutionManagerFactory:
                 use_regex=test_data.use_regex,
                 interleaved=test_data.interleaved,
                 unordered=test_data.unordered,
+                ignore_whitespace=test_data.ignore_whitespace,
+                float_tolerance=test_data.float_tolerance,
                 limit_address_space=limit_address_space,
             )
             execution_manager_data_list.append(execution_manager_data)

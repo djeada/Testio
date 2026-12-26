@@ -14,10 +14,12 @@ class TestData:
 
     input: Union[str, List[str]]
     output: Union[str, List[str]]
-    timeout: int
+    timeout: float
     use_regex: bool = False
     interleaved: bool = False
     unordered: bool = False
+    ignore_whitespace: bool = False
+    float_tolerance: float | None = None
 
 
 @dataclass

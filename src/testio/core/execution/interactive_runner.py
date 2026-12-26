@@ -22,7 +22,7 @@ class InteractiveRunner:
         self,
         command: str,
         inputs: list,
-        timeout: int,
+        timeout: float,
         cwd: str = "",
         limit_address_space: bool = True,
     ) -> ExecutionOutputData:
