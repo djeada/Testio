@@ -189,3 +189,42 @@ def test_empty_suites_never_start_grading(teacher_client):
         "student_files": ("answer.py", b"print(0)", "text/plain"),
     }
     assert teacher_client.post("/homework_submission", files=files).status_code == 400
+
+
+def test_open_suite_preserves_text_and_never_activates_it(teacher_client, anon_client):
+    url = "/api/config/open"
+    suite = {
+        **SUITE,
+        "$schema": "testio-config.schema.json",
+        "tests": [
+            {"input": [2**53 + 1, ""], "output": ["line 1", "", "  line 3 "]},
+            {"input": "\n", "output": [0.0], "float_tolerance": 0},
+        ],
+    }
+    assert anon_client.post(url, json=suite).status_code == 401
+    response = teacher_client.post(url, json=suite)
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+    opened = response.json()
+    assert opened["$schema"] == suite["$schema"]
+    first, second = opened["tests"]
+    assert first["input"] == "9007199254740993\n\n"
+    assert first["output"] == "line 1\n\n  line 3 "
+    assert second["input"] == "\n"
+    assert second["output"] == "0.0"
+    assert second["float_tolerance"] == 0
+    assert load_suite_config_json() is None
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"notes": "private"},
+        {"tests": [{"input": "", "output": "", "points": 3}]},
+        {"tests": [{"input": "", "output": "", "float_tolerance": 2**53 + 1}]},
+        {"path": "one\ntwo.py"},
+    ],
+)
+def test_open_suite_refuses_lossy_edits(teacher_client, extra):
+    response = teacher_client.post("/api/config/open", json={**SUITE, **extra})
+    assert response.status_code == 400

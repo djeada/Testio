@@ -11,8 +11,13 @@
             <h1>Build a test suite</h1>
             <p>Set up a program and define what a correct answer looks like.</p>
         </div>
-        <button type="button" class="action" id="reset-btn">{{ icon('refresh') }} Reset</button>
+        <div class="actions">
+            <input id="open-file" type="file" accept=".json,application/json" hidden>
+            <button type="button" class="action" id="open-btn">{{ icon('file') }} Open JSON</button>
+            <button type="button" class="action" id="reset-btn">{{ icon('refresh') }} Reset</button>
+        </div>
     </header>
+    <p id="open-error" role="alert"></p>
     <div class="builder">
         <form id="config-form" autocomplete="off">
             <section class="panel program">
@@ -90,7 +95,7 @@
                 <input type="number" name="timeout" value="{{ timeout }}" min="0" max="{{ max_timeout }}" step="any" required>
             </label>
             <label hidden>Absolute tolerance
-                <input type="number" name="tolerance" min="0" step="any" value="0.001" disabled required>
+                <input type="number" name="tolerance" min="0" max="9007199254740991" step="any" value="0.001" disabled required>
             </label>
         </div>
         <p class="muted hint"></p>

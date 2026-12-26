@@ -4,6 +4,7 @@
     gap: 24px;
     align-items: start;
 }
+#open-error { margin: 0 0 18px; }
 .builder form { min-width: 0; }
 .program, .test-case { padding: 22px; }
 .fields {
