@@ -69,6 +69,29 @@ def test_generate_custom_template_obeys_timeout_limit(tmp_path, monkeypatch):
     assert validate_config_data(json.loads(path.read_text())) == []
 
 
+@pytest.mark.parametrize(
+    ("interruption", "message"),
+    [(EOFError, "Input ended unexpectedly."), (KeyboardInterrupt, "Aborted.")],
+)
+def test_generate_interrupted_overwrite_keeps_file(
+    tmp_path, monkeypatch, capsys, interruption, message
+):
+    path = tmp_path / "suite.json"
+    original = b'{"original": true}\r\n'
+    path.write_bytes(original)
+
+    def interrupt(prompt):
+        assert "Overwrite?" in prompt
+        raise interruption
+
+    monkeypatch.setattr("builtins.input", interrupt)
+    assert main(["generate", str(path), "-t", "python"]) == 1
+    assert path.read_bytes() == original
+    captured = capsys.readouterr()
+    assert captured.out.strip() == message
+    assert captured.err == ""
+
+
 @pytest.mark.parametrize("fmt", ["md", "html"])
 def test_export_preserves_lines_and_describes_matching(tmp_path, fmt):
     path = tmp_path / "quiz.json"

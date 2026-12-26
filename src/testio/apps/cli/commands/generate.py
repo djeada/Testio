@@ -260,26 +260,27 @@ def execute(args: argparse.Namespace) -> int:
     """
     output_path = Path(args.output)
 
-    # Check if output file exists
     overwrite = args.force
-    if output_path.exists() and not overwrite:
-        if args.non_interactive:
+    needs_confirmation = output_path.exists() and not overwrite
+
+    if args.non_interactive:
+        if needs_confirmation:
             print(
                 f"Error: '{output_path}' already exists. Use --force to replace it.",
                 file=sys.stderr,
             )
             return 1
-        overwrite = prompt_yes_no(f"'{output_path}' already exists. Overwrite?", False)
-        if not overwrite:
-            print("Aborted.")
-            return 1
-
-    # Generate configuration
-    if args.non_interactive:
         config = generate_template(args.template, args.program)
         print(f"Generated template configuration using '{args.template}' template.")
     else:
         try:
+            if needs_confirmation:
+                overwrite = prompt_yes_no(
+                    f"'{output_path}' already exists. Overwrite?", False
+                )
+                if not overwrite:
+                    print("Aborted.")
+                    return 1
             config = generate_interactive(args.template, output_path, args.program)
         except KeyboardInterrupt:
             print("\nAborted.")
