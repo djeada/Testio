@@ -193,3 +193,83 @@ def test_reopen_and_edit_a_suite_without_losing_inputs(site, browser, tmp_path):
     assert second["output"] == ["[a-z]+"]
     assert second["use_regex"] and second["interleaved"]
     assert json.loads(source.read_text()) == original
+
+
+def test_weighted_grades_across_workspaces(site, browser, tmp_path):
+    """One of two tests passed is worth three out of four points."""
+    teacher = browser.new_page(base_url=site, viewport={"width": 390, "height": 820})
+    teacher.set_default_timeout(10000)
+    teacher.goto("/config-generator")
+    teacher.fill("#api-key-input", os.environ["TESTIO_TEACHER_API_KEY"])
+    teacher.click("#login-btn")
+    teacher.fill("[name=input]", "4")
+    teacher.fill("[name=output]", "4")
+    points = teacher.get_by_role("spinbutton", name="Points")
+    expect(points).to_have_value("1")
+    for invalid in ("", "0", "1.5", "10001"):
+        points.fill(invalid)
+        assert not points.evaluate("el => el.validity.valid")
+        expect(teacher.locator("#point-total")).to_contain_text("Check")
+    points.fill("3")
+    teacher.click(".duplicate")
+    expect(points.last).to_have_value("3")
+    expect(teacher.locator("#point-total")).to_have_text("6 points available")
+    teacher.locator("[name=input]").last.fill("-4")
+    points.last.fill("1")
+    teacher.click("#check-btn")
+    expect(teacher.locator("#status")).to_contain_text("passed")
+    with teacher.expect_download() as download:
+        teacher.click("#download-btn")
+    suite = tmp_path / "absolute.json"
+    download.value.save_as(suite)
+    data = json.loads(suite.read_text())
+    assert data["tests"][0]["weight"] == 3 and "weight" not in data["tests"][1]
+    teacher.set_input_files("#open-file", suite)
+    expect(teacher.locator("#status")).to_contain_text("Opened")
+    expect(points.first).to_have_value("3")
+    expect(teacher.locator("#point-total")).to_have_text("4 points available")
+    assert teacher.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    program = tmp_path / "partial.py"
+    program.write_text("print(input())")
+    teacher.goto("/homework")
+    teacher.set_input_files("#config-file", suite)
+    teacher.set_input_files("#student-files", program)
+    teacher.click("#run-homework-btn")
+    expect(teacher.locator("#avg-score")).to_have_text("75.00%")
+    row = teacher.locator("#student-results summary")
+    expect(row).to_contain_text("1 / 2 passed · 3 / 4 points")
+    row.click()
+    expect(teacher.locator(".test-case h3").first).to_contain_text("3 / 3 points")
+    expect(teacher.locator(".test-case h3").last).to_contain_text("0 / 1 point")
+    with teacher.expect_download() as download:
+        teacher.click("#export-csv-btn")
+    assert '"75","3","4"' in download.value.path().read_text()
+
+    assert teacher.request.post("/update_test_suite", data=data).ok
+    student = browser.new_page(base_url=site, viewport={"width": 320, "height": 720})
+    student.set_default_timeout(10000)
+    # Exercise the offline textarea fallback without loading CodeMirror from a CDN.
+    student.route("https://cdnjs.cloudflare.com/**", lambda route: route.abort())
+    student.goto("/student")
+    student.fill("#code-editor", program.read_text())
+    student.click("#test-code-btn")
+    expect(student.locator(".stat-value").first).to_have_text("75%")
+    expect(student.locator(".test-summary")).to_contain_text("3 / 4 points")
+    assert student.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    teacher.goto("/exam")
+    teacher.set_input_files("#config-file", suite)
+    teacher.click("#start-exam-btn")
+    teacher.wait_for_url("**/exam?session=*")
+    student.goto(teacher.input_value("#student-url"))
+    student.fill("#student-id-input", "student1")
+    student.fill("#code-editor", program.read_text())
+    student.click("#submit-code-btn")
+    student.click("#confirm-submit-btn")
+    expect(student.locator(".score-value")).to_have_text("75%")
+    student.reload()
+    expect(student.locator(".score-display")).to_contain_text("3 / 4 points")
+    assert student.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    teacher.click("#refresh-btn")
+    expect(teacher.locator("#results")).to_contain_text("75.00% · 3 / 4 points")

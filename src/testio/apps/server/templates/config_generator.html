@@ -44,9 +44,13 @@
                 <p class="muted">Paths are relative to the JSON file. Use <code>{source}</code> and <code>{output}</code> for compilation.</p>
             </section>
             <div class="toolbar case-actions">
-                <h2>Test cases <span id="test-count"></span></h2>
+                <div>
+                    <h2>Test cases <span id="test-count"></span></h2>
+                    <p class="muted" role="status" id="point-total"></p>
+                </div>
                 <button type="button" id="add-test-btn" class="action">{{ icon('plus') }} Add test</button>
             </div>
+            <p class="muted" id="points-help">A passing test earns all its points. Use whole numbers from 1 to {{ max_weight }}.</p>
             <div id="test-cases-container"></div>
         </form>
         <aside class="preview panel" aria-label="Live JSON preview">
@@ -91,9 +95,14 @@
                     <option value="use_regex">Regular expression</option>
                 </select>
             </label>
-            <label>Timeout (seconds)
-                <input type="number" name="timeout" value="{{ timeout }}" min="0" max="{{ max_timeout }}" step="any" required>
-            </label>
+            <div class="test-settings">
+                <label>Timeout (s)
+                    <input type="number" name="timeout" value="{{ timeout }}" min="0" max="{{ max_timeout }}" step="any" required>
+                </label>
+                <label>Points
+                    <input type="number" name="weight" value="1" min="1" max="{{ max_weight }}" step="1" required aria-describedby="points-help">
+                </label>
+            </div>
             <label hidden>Absolute tolerance
                 <input type="number" name="tolerance" min="0" max="9007199254740991" step="any" value="0.001" disabled required>
             </label>

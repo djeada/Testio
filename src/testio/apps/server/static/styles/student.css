@@ -206,6 +206,8 @@
 
 .summary-stats {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     justify-content: space-around;
     margin-top: 1rem;
 }
@@ -374,6 +376,15 @@ kbd {
 /* Responsive Design */
 @media (max-width: 1024px) {
     .student-content {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
+}
+
+@media (max-width: 520px) {
+    .student-container, .editor-panel, .results-panel, .feedback-area, .test-summary {
+        padding: 1rem;
+    }
+    .page-title { font-size: 1.8rem; }
+    .button-group { flex-direction: column; }
+    .stat-value { font-size: 1.25rem; }
 }

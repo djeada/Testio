@@ -1,3 +1,5 @@
+import { pointsSummary } from './points.js';
+
 const form = document.querySelector('#exam-form');
 const monitor = document.querySelector('#monitor');
 const error = document.querySelector('#error');
@@ -43,7 +45,8 @@ function renderRows(submissions) {
         const tests = student.test_summary;
         row.insertCell().textContent = student.student_id;
         row.insertCell().textContent = tests.passed + ' / ' + tests.total;
-        row.insertCell().textContent = student.score == null ? 'Ungraded' : student.score.toFixed(2) + '%';
+        row.insertCell().textContent = student.score == null
+            ? 'Ungraded' : student.score.toFixed(2) + '%' + pointsSummary(tests);
         row.insertCell().textContent = new Date(student.submitted_at).toLocaleString();
     }
 }
