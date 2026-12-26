@@ -1,7 +1,7 @@
 {% from 'icons.html' import icon %}
 {% set student = mode == 'student' %}
-{% set links = [('/', 'Home'), ('/student', 'My Workspace')] if student else [
-    ('/', 'Home'), ('/config-generator', 'Config'), ('/homework', 'Homework'),
+{% set links = [('/student', 'My Workspace')] if student else [
+    ('/config-generator', 'Config'), ('/homework', 'Homework'),
     ('/exam', 'Exams'), ('/student', 'Preview'), ('/docs', 'API docs')
 ] %}
 <header class="site-header">
@@ -11,6 +11,10 @@
             <span class="mode-badge {{ mode }}">{{ mode|title }}</span>
         </a>
         <nav aria-label="Main navigation">
+            <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>Home</a>
+            <a class="play-link" href="/play">
+                <img src="/static/img/bunny.svg" width="30" height="30" alt="">Play
+            </a>
             {% for href, label in links %}
             <a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ label }}</a>
             {% endfor %}

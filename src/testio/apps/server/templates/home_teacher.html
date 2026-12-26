@@ -6,6 +6,7 @@
     </div>
     <a class="action primary" href="/config-generator">{{ icon('plus') }} New test suite</a>
 </header>
+{% include 'bunny_banner.html' %}
 <nav class="shortcuts" aria-label="Teaching tools">
     {% for href, glyph, label, detail in [
         ('/config-generator', 'code', 'Config Generator', 'Define inputs, expected output and how to compare them.'),

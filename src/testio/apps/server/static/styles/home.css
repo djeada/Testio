@@ -39,3 +39,62 @@
     .shortcut .toolbar { position: absolute; inset: 18px 14px auto 16px; }
     .shortcut h2, .shortcut p { position: relative; }
 }
+
+.workspace a.trail-banner {
+    display: grid;
+    grid-template-columns: 38% 1fr auto;
+    align-items: center;
+    gap: clamp(18px, 3vw, 36px);
+    padding-right: clamp(18px, 4vw, 46px);
+    margin-bottom: 26px;
+    background: #fffae9;
+    color: #174535;
+    border: 1px solid #d5dfc2;
+    border-radius: 18px;
+    overflow: hidden;
+    text-decoration: none;
+}
+.trail-scene {
+    position: relative;
+    align-self: stretch;
+    min-height: clamp(124px, 14vw, 156px);
+    background: #a3e3fc;
+    border-radius: 0 15% 15% 0 / 0 60% 60% 0;
+    overflow: hidden;
+}
+.trail-scene::before {
+    content: "";
+    position: absolute;
+    top: 8%;
+    left: 74%;
+    transform: translateX(-50%);
+    height: 27%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ffdf68;
+}
+.trail-scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trail-scene img { position: absolute; object-fit: contain; object-position: center bottom; }
+.trail-bunny { left: 7%; bottom: 10%; height: 83%; width: 37%; }
+.trail-carrot { right: 12%; bottom: 16%; height: 43%; width: 18%; }
+.trail-banner h2 {
+    font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+    font-weight: 850;
+    font-size: clamp(24px, 3vw, 32px);
+    letter-spacing: -.04em;
+}
+.trail-banner p { font-size: 15px; line-height: 1.45; margin-top: 6px; }
+.trail-play { width: clamp(62px, 8vw, 84px); }
+.trail-banner:is(:hover, :focus-visible) { border-color: #137244; }
+.trail-banner:is(:hover, :focus-visible) .trail-play { transform: scale(1.07); }
+@media (max-width: 640px) {
+    .workspace a.trail-banner {
+        grid-template-columns: 1fr auto;
+        padding: 0 0 14px;
+        gap: 12px;
+    }
+    .trail-scene { grid-column: 1 / -1; min-height: clamp(115px, 35vw, 158px); border-radius: 0; }
+    .trail-banner h2 { margin-left: 18px; }
+    .trail-banner p { display: none; }
+    .trail-play { width: 58px; margin-right: 16px; }
+}

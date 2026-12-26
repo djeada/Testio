@@ -48,6 +48,8 @@
     border-block: 3px solid transparent;
 }
 .menu-bar nav a[aria-current] { border-bottom-color: var(--brand); color: var(--brand); }
+.menu-bar nav .play-link { color: var(--good); gap: 5px; }
+.play-link img { object-fit: contain; }
 .menu-bar a:hover, .menu-actions button:hover { color: var(--brand); }
 .menu-actions { gap: 8px; }
 .menu-actions button { background: transparent; padding: 9px; border: 0; cursor: pointer; }
@@ -55,7 +57,7 @@
 #theme-toggle:hover { background: var(--tint); }
 #theme-toggle[aria-pressed="false"] svg:last-child,
 #theme-toggle[aria-pressed="true"] svg:first-child { display: none; }
-@media (max-width: 880px) {
+@media (max-width: 990px) {
     .menu-bar { padding: 12px 16px 0; flex-wrap: wrap; gap: 6px; }
     .menu-bar nav { order: 3; width: 100%; overflow-x: auto; gap: 22px; }
     .menu-bar nav a { min-height: 44px; }
