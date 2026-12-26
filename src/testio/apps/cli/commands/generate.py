@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from testio.apps.cli.output_paths import check_output_paths
 from testio.core.config_parser.parsers import get_max_test_timeout, validate_config_data
 from testio.core.config_parser.templates import LANGUAGE_TEMPLATES
 from testio.core.execution.command_utils import validate_command_template
@@ -42,6 +43,11 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         "-n",
         action="store_true",
         help="Generate a template without interactive prompts",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace an existing configuration without prompting",
     )
     parser.add_argument(
         "--program",
@@ -240,13 +246,18 @@ def execute(args: argparse.Namespace) -> int:
     output_path = Path(args.output)
 
     # Check if output file exists
-    if output_path.exists():
-        if not args.non_interactive:
-            if not prompt_yes_no(f"'{output_path}' already exists. Overwrite?", False):
-                print("Aborted.")
-                return 1
-        else:
-            print(f"Warning: Overwriting existing file '{output_path}'")
+    overwrite = args.force
+    if output_path.exists() and not overwrite:
+        if args.non_interactive:
+            print(
+                f"Error: '{output_path}' already exists. Use --force to replace it.",
+                file=sys.stderr,
+            )
+            return 1
+        overwrite = prompt_yes_no(f"'{output_path}' already exists. Overwrite?", False)
+        if not overwrite:
+            print("Aborted.")
+            return 1
 
     # Generate configuration
     if args.non_interactive:
@@ -267,9 +278,14 @@ def execute(args: argparse.Namespace) -> int:
         print("Cannot generate configuration: " + "; ".join(errors), file=sys.stderr)
         return 1
 
-    # Save configuration
-    with open(output_path, "w") as f:
-        json.dump(config, f, indent=4)
+    if not check_output_paths([output_path], [output_path.parent / config["path"]]):
+        return 1
+    try:
+        with output_path.open("w" if overwrite else "x", encoding="utf-8") as f:
+            json.dump(config, f, indent=4)
+    except OSError as exc:
+        print(f"Error: Could not write configuration: {exc}", file=sys.stderr)
+        return 1
 
     print(f"\nConfiguration saved to: {output_path}")
     print(f"Tests defined: {len(config['tests'])}")

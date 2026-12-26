@@ -10,6 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import List, Tuple
 
+from testio.apps.cli.output_paths import check_output_paths
 from testio.apps.cli.result_renderer import (
     ResultRenderer,
     render_json_report,
@@ -135,6 +136,11 @@ def execute(args: argparse.Namespace) -> int:
 
     if not path_to_execution_manager_data:
         print(f"Error: No files to test found in '{target}'.", file=sys.stderr)
+        return 1
+
+    if args.output and not check_output_paths(
+        [Path(args.output)], [config_path, *map(Path, path_to_execution_manager_data)]
+    ):
         return 1
 
     fmt = getattr(args, "format", "console")

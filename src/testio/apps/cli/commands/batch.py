@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from testio.apps.cli.output_paths import check_output_paths
 from testio.core.config_parser.parsers import ConfigParser
 from testio.core.execution.data import (
     ComparisonResult,
@@ -112,7 +113,9 @@ def process_submission(
     }
 
 
-def collect_submissions(paths: List[str]) -> List[Tuple[str, str]]:
+def collect_submissions(
+    paths: List[str], config_path: Path | None = None
+) -> List[Tuple[str, str]]:
     """
     Collect all submission files from given paths.
 
@@ -120,19 +123,26 @@ def collect_submissions(paths: List[str]) -> List[Tuple[str, str]]:
     :return: List of (student_name, file_path) tuples.
     """
     submissions = []
+    seen = set()
 
     for path_str in paths:
         path = Path(path_str)
         if path.is_file():
-            student_name = path.stem
-            submissions.append((student_name, str(path)))
+            files = [path]
         elif path.is_dir():
-            for file in path.iterdir():
-                if file.is_file() and not file.name.startswith("."):
-                    student_name = file.stem
-                    submissions.append((student_name, str(file)))
+            files = [
+                f for f in path.iterdir() if f.is_file() and not f.name.startswith(".")
+            ]
         else:
-            print(f"Warning: Path not found: {path}")
+            print(f"Warning: Path not found: {path}", file=sys.stderr)
+            continue
+        for file in files:
+            resolved = file.resolve()
+            if resolved not in seen and not (
+                config_path and file.samefile(config_path)
+            ):
+                submissions.append((file.stem, str(file)))
+                seen.add(resolved)
 
     return sorted(submissions, key=lambda x: x[0])
 
@@ -312,9 +322,13 @@ def execute(args: argparse.Namespace) -> int:
         return 1
 
     # Collect submissions
-    submissions = collect_submissions(args.submissions)
+    submissions = collect_submissions(args.submissions, config_path)
     if not submissions:
         print("Error: No submission files found.")
+        return 1
+    if args.output and not check_output_paths(
+        [Path(args.output)], [config_path, *(Path(path) for _, path in submissions)]
+    ):
         return 1
 
     if not args.quiet:

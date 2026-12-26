@@ -12,8 +12,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from testio.core.config_parser.parsers import DEFAULT_TIMEOUT_SECONDS
-from testio.core.execution.data import as_lines
+from testio.apps.cli.output_paths import check_output_paths
+from testio.core.config_parser.parsers import (
+    DEFAULT_TIMEOUT_SECONDS,
+    validate_config_data,
+)
+from testio.core.execution.data import as_input_lines, as_lines
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -97,10 +101,14 @@ def _mode_label(test: Dict[str, Any]) -> str:
     return ", ".join(modes)
 
 
-def _text_block(value: Any, placeholder: str) -> str:
-    """Use the runner's line conversion, including numbers and blank lines."""
-    lines = as_lines(value)
-    return "\n".join(lines) if lines else placeholder
+def _input_text(test: Dict[str, Any]) -> str:
+    lines = as_input_lines(test.get("input"))
+    return "\n".join(lines) if lines else "(no input)"
+
+
+def _output_text(test: Dict[str, Any]) -> str:
+    lines = as_lines(test.get("output"))
+    return "\n".join(lines) if lines else "(no output expected)"
 
 
 def _markdown_block(text: str) -> str:
@@ -174,15 +182,13 @@ def generate_markdown(
         # Input
         if include_inputs:
             lines.append("**Input:**")
-            lines.append(_markdown_block(_text_block(test.get("input"), "(no input)")))
+            lines.append(_markdown_block(_input_text(test)))
             lines.append("")
 
         # Expected output (only if solutions are included)
         if include_solutions:
             lines.append("**Expected Output:**")
-            lines.append(
-                _markdown_block(_text_block(test.get("output"), "(no output expected)"))
-            )
+            lines.append(_markdown_block(_output_text(test)))
             lines.append("")
         else:
             lines.append("**Expected Output:** *(hidden)*")
@@ -221,7 +227,7 @@ def generate_html(
     for i, test in enumerate(tests, 1):
         input_html = ""
         if include_inputs:
-            input_lines = html_lib.escape(_text_block(test.get("input"), "(no input)"))
+            input_lines = html_lib.escape(_input_text(test))
             input_html = f"""
             <div class="section">
                 <h4>Input:</h4>
@@ -231,9 +237,7 @@ def generate_html(
 
         output_html = ""
         if include_solutions:
-            output_lines = html_lib.escape(
-                _text_block(test.get("output"), "(no output expected)")
-            )
+            output_lines = html_lib.escape(_output_text(test))
             output_html = f"""
             <div class="section">
                 <h4>Expected Output:</h4>
@@ -409,14 +413,14 @@ def execute(args: argparse.Namespace) -> int:
     for config_file in args.config_files:
         config_path = Path(config_file)
         config = load_config(config_path)
-        if config:
-            configs.append((config_path, config))
-
-    if not configs:
-        print("Error: No valid configuration files found.")
-        return 1
-
-    print(f"Exporting {len(configs)} configuration(s)...")
+        errors = validate_config_data(config)
+        if errors:
+            print(
+                f"Error: Invalid config '{config_path}': {'; '.join(errors)}",
+                file=sys.stderr,
+            )
+            return 1
+        configs.append((config_path, config))
 
     formats_to_generate = []
     if args.format == "all":
@@ -424,6 +428,18 @@ def execute(args: argparse.Namespace) -> int:
     else:
         formats_to_generate = [args.format]
 
+    # PDF generation may fall back to HTML. Include that path in the preflight.
+    destinations = ["pdf", "html"] if args.format == "pdf" else formats_to_generate
+    inputs = [
+        p for path, config in configs for p in (path, path.parent / config["path"])
+    ]
+    outputs = [
+        output_dir / f"{path.stem}.{fmt}" for path, _ in configs for fmt in destinations
+    ]
+    if not check_output_paths(outputs, inputs):
+        return 1
+
+    print(f"Exporting {len(configs)} configuration(s)...")
     pdf_failed = False
     for config_path, config in configs:
         base_name = config_path.stem
