@@ -65,8 +65,11 @@ async def read_config_upload(config_file: UploadFile) -> TestSuiteConfig:
 def parse_config_or_400(config_json: Any) -> TestSuiteConfig:
     """Validate a config dict, turning validation problems into HTTP 400."""
     try:
-        return ConfigParser().parse_from_json(config_json)
+        suite = ConfigParser().parse_from_json(config_json)
     except ConfigNotParsable as exc:
         raise HTTPException(
             status_code=400, detail=f"Invalid test configuration: {exc.reason or exc}"
         )
+    if not suite.tests:
+        raise HTTPException(status_code=400, detail="Add at least one test")
+    return suite

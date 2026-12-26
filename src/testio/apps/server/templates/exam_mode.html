@@ -1,113 +1,69 @@
 {% extends 'base_page.html' %}
-
+{% from 'icons.html' import icon %}
+{% block title %}{{ 'Exam results' if session_id else 'Start an exam' }} · Testio{% endblock %}
 {% block additional_styles %}
-<link rel="stylesheet" type="text/css" href="/static/styles/exam.css">
+<link rel="stylesheet" href="/static/styles/exam.css">
 {% endblock %}
-
 {% block body %}
-<div class="exam-container">
-    <!-- Enhanced Page Header -->
-    <div class="page-header-enhanced">
-        <div class="header-badge">
-            <span class="badge badge--success">🎯 Live Monitoring</span>
+<div class="workspace exams">
+    {% if not session_id %}
+    <header class="workspace-head">
+        <div>
+            <h1>Start an exam</h1>
+            <p>Create a session with a private test suite and a link for your students.</p>
         </div>
-        <h1 class="page-title">Examination Mode</h1>
-        <p class="page-subtitle">Manage and monitor student assessments in real-time</p>
-    </div>
-
-    <div class="exam-content">
-        <div class="exam-setup">
-            <div class="setup-card">
-                <div class="card-header">
-                    <span class="card-icon">📋</span>
-                    <h3 class="card-title">Exam Configuration</h3>
-                </div>
-                <div class="form-group">
-                    <label for="config-select" class="form-label">Select Test Configuration:</label>
-                    <select id="config-select" class="form-select">
-                        <option value="">-- Choose a configuration --</option>
-                        <option value="config1.json">Config 1 - Basic Assessment</option>
-                        <option value="config2.json">Config 2 - Intermediate Level</option>
-                        <option value="config3.json">Config 3 - Advanced Challenge</option>
-                    </select>
-                </div>
-                <button id="start-exam-btn" class="btn btn-primary">
-                    <span class="btn-icon">🚀</span>
-                    Start New Exam Session
-                </button>
-            </div>
-
-            <div class="session-info" id="session-info">
-                <div class="card-header">
-                    <span class="card-icon">🔗</span>
-                    <h3 class="card-title">Exam Session</h3>
-                    <span class="session-status" id="session-status">Inactive</span>
-                </div>
-                <div class="session-url-container">
-                    <label class="form-label">Share this URL with students:</label>
-                    <div class="url-display">
-                        <span id="exam-url-text" class="url-text">No active session</span>
-                        <button id="copy-url-btn" class="btn-copy" title="Copy URL">📋</button>
-                    </div>
-                </div>
-                <div class="session-stats">
-                    <div class="stat-item">
-                        <div class="stat-icon">👥</div>
-                        <span class="stat-value" id="active-students">0</span>
-                        <span class="stat-label">Active Students</span>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-icon">📝</div>
-                        <span class="stat-value" id="submissions-count">0</span>
-                        <span class="stat-label">Submissions</span>
-                    </div>
-                </div>
-            </div>
+        <a class="action" href="/config-generator">{{ icon('plus') }} Create a test suite</a>
+    </header>
+    <form class="panel setup" id="exam-form">
+        <label for="config-file">Test suite</label>
+        <p id="file-help" class="muted">Choose a trusted Testio JSON file. Its commands and tests will grade every submission in this session.</p>
+        <input type="file" id="config-file" accept=".json,application/json" required aria-describedby="file-help">
+        <p role="alert" id="error"></p>
+        <div class="toolbar">
+            <p class="muted">Students can test their code and submit one final answer each.</p>
+            <button type="submit" class="action primary" id="start-exam-btn">{{ icon('clock') }} Start session</button>
         </div>
-
-        <div class="results-section">
-            <div class="results-header">
-                <h2 class="section-title">
-                    <span class="section-icon">📊</span>
-                    Live Results
-                </h2>
-                <div class="results-controls">
-                    <button id="refresh-btn" class="btn btn-secondary">
-                        <span class="btn-icon">🔄</span>
-                        Refresh
-                    </button>
-                    <button id="export-btn" class="btn btn-secondary">
-                        <span class="btn-icon">📥</span>
-                        Export Results
-                    </button>
+    </form>
+    <p class="muted">To review an existing session, open <a href="/">Recent exams</a>.</p>
+    {% else %}
+    <header class="workspace-head">
+        <div>
+            <h1>Exam session</h1>
+            <p><code>{{ program }}</code> · {{ total_tests }} test{{ '' if total_tests == 1 else 's' }} · <span id="session-status" class="state {{ 'live' if active }}">{{ 'Active' if active else 'Ended' }}</span></p>
+        </div>
+        <div class="actions">
+            <button class="action danger" id="end-btn" {% if not active %}hidden{% endif %}>End session</button>
+            <a class="action" href="/exam">{{ icon('plus') }} New exam</a>
+        </div>
+    </header>
+    <div id="monitor" data-session="{{ session_id }}">
+        <div class="panel share" {% if not active %}hidden{% endif %}>
+            <label for="student-url">Student link</label>
+            <div class="actions">
+                <input id="student-url" type="text" value="{{ student_url }}" readonly>
+                <button class="action" id="copy-url-btn">{{ icon('copy') }} Copy link</button>
+            </div>
+            <p class="muted" role="status" id="copy-status">Share this link only with the students taking the exam.</p>
+        </div>
+        <p role="alert" id="error"></p>
+        <section class="panel">
+            <div class="toolbar">
+                <h2>Submissions <span id="submissions-count"></span></h2>
+                <div class="actions">
+                    <button class="action" id="refresh-btn">{{ icon('refresh') }} Refresh</button>
+                    <a class="action" href="/api/export/session/{{ session_id|urlencode }}?format=csv" download>{{ icon('download') }} Export CSV</a>
                 </div>
             </div>
-            <div class="table-container">
-                <table id="results-table" class="results-table">
-                    <thead>
-                        <tr>
-                            <th>Student ID</th>
-                            <th>Status</th>
-                            <th>Score</th>
-                            <th>Passed / Total</th>
-                            <th>Submitted At</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr class="empty-row">
-                            <td colspan="5">
-                                <div class="empty-table">
-                                    <span class="empty-icon">📋</span>
-                                    <p>Start an exam session to see results</p>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Exam submissions">
+                <table class="data-table">
+                    <thead><tr><th>Student ID</th><th>Tests passed</th><th>Score</th><th>Submitted</th></tr></thead>
+                    <tbody id="results"></tbody>
                 </table>
             </div>
-        </div>
+            <p class="muted" role="status" id="results-status">Loading submissions…</p>
+        </section>
     </div>
+    {% endif %}
 </div>
-
-<script src="/static/js/exam.js"></script>
+<script type="module" src="/static/js/exam.js"></script>
 {% endblock %}

@@ -10,7 +10,11 @@ const submissionModal = document.getElementById('submission-modal');
 const cancelSubmitBtn = document.getElementById('cancel-submit-btn');
 const confirmSubmitBtn = document.getElementById('confirm-submit-btn');
 
-let hasSubmitted = false;
+const progress = document.getElementById('exam-progress');
+const error = document.getElementById('exam-error');
+const retryStatus = document.getElementById('retry-status-btn');
+const draftHint = document.getElementById('draft-hint');
+let submitted = false;
 
 // ---------------------------------------------------------------------------
 // Joining: the first test/submission claims the student ID for this browser
@@ -41,10 +45,38 @@ function saveJoin(studentId, token) {
     joined = { studentId, token };
 }
 
+// Source belongs only to this exam tab. Never put it in persistent storage.
+const draftKey = TOKEN_STORAGE_KEY + '-draft';
 let joined = loadJoin();
-if (joined && studentIdInput) {
-    studentIdInput.value = joined.studentId;
-    studentIdInput.disabled = true;
+
+function saveDraft() {
+    try {
+        if (submitted || !codeEditor.value) {
+            sessionStorage.removeItem(draftKey);
+            draftHint.textContent = 'Keep this tab open until you submit.';
+        } else {
+            sessionStorage.setItem(draftKey, JSON.stringify({
+                studentId: studentIdInput.value.trim(),
+                code: codeEditor.value,
+            }));
+            draftHint.textContent = 'Draft saved in this tab. Closing it clears your draft.';
+        }
+    } catch {
+        draftHint.textContent = 'Draft could not be saved. Copy your code before leaving this page.';
+    }
+}
+
+function restoreDraft() {
+    try {
+        const draft = JSON.parse(sessionStorage.getItem(draftKey));
+        if (!draft || typeof draft.code !== 'string' || typeof draft.studentId !== 'string') return;
+        if (joined && joined.studentId !== draft.studentId) return;
+        studentIdInput.value = draft.studentId;
+        codeEditor.value = draft.code;
+        draftHint.textContent = 'Draft restored from this tab. Closing it clears your draft.';
+    } catch {
+        // Storage is optional. The editor and submission flow still work.
+    }
 }
 
 async function errorMessage(response, fallback) {
@@ -79,195 +111,192 @@ async function ensureJoined(studentId) {
     return data.student_token;
 }
 
-// Test code functionality
-if (testCodeBtn) {
-    testCodeBtn.addEventListener('click', async function() {
-        const studentId = studentIdInput.value.trim();
-        const code = codeEditor.value.trim();
+function ready() {
+    error.textContent = '';
+    if (!studentIdInput.value.trim()) {
+        error.textContent = 'Enter your student ID.';
+        studentIdInput.focus();
+        return false;
+    }
+    if (!codeEditor.value.trim()) {
+        error.textContent = 'Write or paste your code first.';
+        codeEditor.focus();
+        return false;
+    }
+    return true;
+}
 
-        if (!studentId) {
-            showNotification('Please enter your student ID', 'error');
-            return;
-        }
+testCodeBtn.addEventListener('click', () => {
+    if (ready()) runCode(false);
+});
+submitCodeBtn.addEventListener('click', () => {
+    if (ready()) submissionModal.showModal();
+});
+cancelSubmitBtn.addEventListener('click', () => submissionModal.close());
+confirmSubmitBtn.addEventListener('click', () => {
+    submissionModal.close();
+    runCode(true);
+});
+studentIdInput.addEventListener('input', saveDraft);
+codeEditor.addEventListener('input', () => {
+    saveDraft();
+    if (!retryStatus.hidden) return;
+    resultsSection.hidden = true;
+    progress.textContent = 'You can submit a final answer only once.';
+    error.textContent = '';
+});
 
-        if (!code) {
-            showNotification('Please write some code first', 'error');
-            return;
-        }
+function setBusy(busy) {
+    testCodeBtn.disabled = submitCodeBtn.disabled = busy || submitted;
+    studentIdInput.readOnly = codeEditor.readOnly = busy || submitted;
+    retryStatus.hidden = true;
+}
 
-        testCodeBtn.disabled = true;
-        testCodeBtn.innerHTML = '<span class="btn-icon">⏳</span> Testing...';
+function showFinal(result, restored) {
+    submitted = true;
+    saveDraft();
+    if (restored) {
+        // A different tab may have submitted a different version.
+        document.getElementById('draft').hidden = true;
+        codeEditor.value = '';
+    } else {
+        draftHint.textContent = 'Your final answer is saved.';
+    }
+    submitCodeBtn.textContent = 'Submitted';
+    testCodeBtn.hidden = true;
+    error.textContent = '';
+    progress.textContent = 'Final answer submitted. ' + result.passed_tests
+        + ' of ' + result.total_tests + ' tests passed.';
+    displayTestResults(result);
+}
 
-        try {
-            const token = await ensureJoined(studentId);
-            const response = await fetch('/api/exam/test_code', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    session_id: SESSION_ID,
-                    student_id: studentId,
-                    student_token: token,
-                    code: code
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error(await errorMessage(response, 'Failed to test code'));
-            }
-
+// The server is authoritative after a reload or a lost response. Never
+// replay a final submission automatically.
+async function checkSubmission() {
+    setBusy(true);
+    progress.textContent = 'Checking submission…';
+    error.textContent = '';
+    try {
+        const response = await fetch('/api/exam/submission_status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                session_id: SESSION_ID,
+                student_id: joined.studentId,
+                student_token: joined.token,
+            }),
+        });
+        if (response.status === 403) {
+            // The teacher may have released the ID while this tab was open.
+            try {
+                if (loadJoin()?.token === joined.token) localStorage.removeItem(TOKEN_STORAGE_KEY);
+            } catch { /* The in-memory join is still cleared. */ }
+            joined = null;
+            studentIdInput.disabled = false;
+            progress.textContent = 'Your exam ID was reset. Check it before testing or submitting again.';
+        } else {
+            if (!response.ok) throw new Error(await errorMessage(response, 'Could not check submission.'));
             const result = await response.json();
-            displayTestResults(result);
-            showNotification('Code tested successfully!', 'success');
-
-        } catch (error) {
-            console.error('Error testing code:', error);
-            showNotification(error.message || 'Error testing code', 'error');
-        } finally {
-            testCodeBtn.disabled = hasSubmitted;
-            testCodeBtn.innerHTML = '<span class="btn-icon">🧪</span> Test Code';
+            if (result.submitted) showFinal(result, true);
+            else progress.textContent = 'No final answer recorded. You can submit once.';
         }
-    });
+        setBusy(false);
+    } catch {
+        progress.textContent = '';
+        error.textContent = 'Could not confirm your submission. Check again when you’re connected.';
+        retryStatus.hidden = false;
+        // Leave the draft available for copying while the status is unknown.
+        codeEditor.readOnly = false;
+    }
 }
 
-// Submit code functionality
-if (submitCodeBtn) {
-    submitCodeBtn.addEventListener('click', function() {
-        const studentId = studentIdInput.value.trim();
-        const code = codeEditor.value.trim();
+retryStatus.addEventListener('click', checkSubmission);
 
-        if (!studentId) {
-            showNotification('Please enter your student ID', 'error');
-            return;
-        }
-
-        if (!code) {
-            showNotification('Please write some code first', 'error');
-            return;
-        }
-
-        if (hasSubmitted) {
-            showNotification('You have already submitted your code', 'error');
-            return;
-        }
-
-        // Show confirmation modal
-        submissionModal.classList.add('show');
-    });
-}
-
-// Cancel submission
-if (cancelSubmitBtn) {
-    cancelSubmitBtn.addEventListener('click', function() {
-        submissionModal.classList.remove('show');
-    });
-}
-
-// Confirm submission
-if (confirmSubmitBtn) {
-    confirmSubmitBtn.addEventListener('click', async function() {
-        submissionModal.classList.remove('show');
-
-        const studentId = studentIdInput.value.trim();
-        const code = codeEditor.value.trim();
-
-        submitCodeBtn.disabled = true;
-        submitCodeBtn.innerHTML = '<span class="btn-icon">⏳</span> Submitting...';
-
-        try {
-            const token = await ensureJoined(studentId);
-            const response = await fetch('/api/exam/submit_code', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    session_id: SESSION_ID,
-                    student_id: studentId,
-                    student_token: token,
-                    code: code
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error(await errorMessage(response, 'Failed to submit code'));
+async function runCode(final) {
+    const studentId = studentIdInput.value.trim();
+    const endpoint = final ? '/api/exam/submit_code' : '/api/exam/test_code';
+    setBusy(true);
+    resultsSection.hidden = true;
+    progress.textContent = final ? 'Submitting…' : 'Running tests…';
+    let sendingFinal = false;
+    try {
+        const token = await ensureJoined(studentId);
+        sendingFinal = final;
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                session_id: SESSION_ID,
+                student_id: studentId,
+                student_token: token,
+                code: codeEditor.value
+            })
+        });
+        if (!response.ok) {
+            const message = await errorMessage(response, 'Could not grade your code.');
+            if (final && ([403, 409].includes(response.status) || response.status >= 500)) {
+                await checkSubmission();
+                if (submitted || !joined || !retryStatus.hidden) return;
             }
-
-            const result = await response.json();
-            hasSubmitted = true;
-
-            displayTestResults(result);
-            showNotification('Code submitted successfully!', 'success');
-
-            // Disable editing after submission
-            codeEditor.disabled = true;
-            studentIdInput.disabled = true;
-            testCodeBtn.disabled = true;
-            submitCodeBtn.innerHTML = '<span class="btn-icon">✅</span> Submitted';
-
-        } catch (error) {
-            console.error('Error submitting code:', error);
-            showNotification(error.message || 'Error submitting code', 'error');
-            submitCodeBtn.disabled = false;
-            submitCodeBtn.innerHTML = '<span class="btn-icon">✅</span> Submit Final Answer';
+            sendingFinal = false;
+            throw new Error(message);
         }
-    });
+        const result = await response.json();
+        if (final) {
+            showFinal(result, false);
+        } else {
+            progress.textContent = 'Test run complete. ' + result.passed_tests
+                + ' of ' + result.total_tests + ' tests passed.';
+            displayTestResults(result);
+        }
+    } catch (reason) {
+        if (sendingFinal) {
+            await checkSubmission();
+            return;
+        }
+        progress.textContent = '';
+        error.textContent = reason.message;
+    } finally {
+        if (retryStatus.hidden) setBusy(false);
+    }
 }
 
-// Display test results (pass/fail per test; the server never sends answers)
+restoreDraft();
+if (joined) {
+    studentIdInput.value = joined.studentId;
+    studentIdInput.disabled = true;
+    checkSubmission();
+}
+
 function displayTestResults(result) {
-    if (!testResultsContainer || !resultsSection) return;
+    const score = document.createElement('div');
+    score.className = 'score-display';
+    const value = document.createElement('span');
+    value.className = 'score-value';
+    value.textContent = result.score + '%';
+    score.append(value, result.passed_tests + ' / ' + result.total_tests + ' tests passed');
+    testResultsContainer.replaceChildren(score);
 
-    // Clear previous results
-    testResultsContainer.replaceChildren();
-
-    // Show results section
-    resultsSection.style.display = 'block';
-
-    // Display score
-    const scoreDisplay = document.createElement('div');
-    scoreDisplay.className = 'score-display';
-    const scoreValue = document.createElement('div');
-    scoreValue.className = 'score-value';
-    scoreValue.textContent = `${Number(result.score) || 0}%`;
-    const scoreLabel = document.createElement('div');
-    scoreLabel.className = 'score-label';
-    scoreLabel.textContent = `${Number(result.passed_tests) || 0} / ${Number(result.total_tests) || 0} tests passed`;
-    scoreDisplay.append(scoreValue, scoreLabel);
-    testResultsContainer.appendChild(scoreDisplay);
-
-    // Compiler output for the student's own code
     if (result.compile_error) {
         const compileBox = document.createElement('pre');
-        compileBox.className = 'result-card failed compile-error';
+        compileBox.className = 'compile-error';
         compileBox.textContent = result.compile_error;
-        testResultsContainer.appendChild(compileBox);
+        testResultsContainer.append(compileBox);
     }
 
-    // Display individual test results
     (result.test_results || []).forEach((test, index) => {
-        const resultName = test.result_name || test.result;
-        const isPassed = resultName === 'MATCH' || resultName === 'ComparisonResult.MATCH';
-        const resultCard = document.createElement('div');
-        resultCard.className = `result-card ${isPassed ? 'passed' : 'failed'}`;
-
-        const header = document.createElement('div');
-        header.className = 'result-header';
-        const title = document.createElement('span');
-        title.className = 'result-title';
-        title.textContent = `Test ${index + 1}`;
+        const name = test.result_name || test.result;
+        const passed = name === 'MATCH' || name === 'ComparisonResult.MATCH';
+        const row = document.createElement('div');
+        row.className = 'result-card';
         const status = document.createElement('span');
-        status.className = `result-status ${isPassed ? 'passed' : 'failed'}`;
-        status.textContent = isPassed ? '✅ Passed' : `❌ ${describeFailure(resultName)}`;
-        header.append(title, status);
-        resultCard.appendChild(header);
-
-        testResultsContainer.appendChild(resultCard);
+        status.className = passed ? 'passed' : 'failed';
+        status.textContent = passed ? 'Passed' : describeFailure(name);
+        row.append('Test ' + (index + 1), status);
+        testResultsContainer.append(row);
     });
-
-    // Scroll to results
-    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    resultsSection.hidden = false;
+    resultsSection.scrollIntoView({ block: 'nearest' });
 }
 
 function describeFailure(resultName) {
@@ -275,36 +304,4 @@ function describeFailure(resultName) {
     if (name.includes('TIMEOUT')) return 'Timed out';
     if (name.includes('EXECUTION_ERROR')) return 'Runtime error';
     return 'Wrong output';
-}
-
-// Show notification (message text may come from the server: use textContent)
-function showNotification(message, type) {
-    const notification = document.createElement('div');
-    notification.className = `notification ${type}`;
-
-    const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️';
-
-    const iconSpan = document.createElement('span');
-    iconSpan.className = 'notification-icon';
-    iconSpan.textContent = icon;
-    const messageSpan = document.createElement('span');
-    messageSpan.className = 'notification-message';
-    messageSpan.textContent = message;
-    notification.append(iconSpan, messageSpan);
-
-    document.body.appendChild(notification);
-
-    setTimeout(() => {
-        notification.style.animation = 'slideOut 0.3s ease-out forwards';
-        setTimeout(() => notification.remove(), 300);
-    }, 3000);
-}
-
-// Close modal on outside click
-if (submissionModal) {
-    submissionModal.addEventListener('click', function(e) {
-        if (e.target === submissionModal) {
-            submissionModal.classList.remove('show');
-        }
-    });
 }

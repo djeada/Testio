@@ -78,11 +78,31 @@ def test_failing_suite_exits_nonzero(tmp_path):
     assert main(["run", str(config), "-q"]) == 1
 
 
-def test_empty_suite_is_an_error(tmp_path):
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["run", "config.json"],
+        ["student", "practice", "config.json"],
+        ["student", "test", "program.py", "config.json"],
+        ["batch", "config.json", "program.py"],
+    ],
+)
+def test_empty_suite_is_an_error(tmp_path, monkeypatch, capsys, command):
     from testio.apps.cli.main import main
 
-    config = _write_suite(tmp_path, "print('hi')", [])
-    assert main(["run", str(config)]) == 1
+    _write_suite(tmp_path, "print('hi')", [])
+    monkeypatch.chdir(tmp_path)
+    assert main(command) == 1
+    assert "no test" in capsys.readouterr().err.lower()
+
+
+def test_student_test_reports_invalid_config(tmp_path, capsys):
+    from testio.apps.cli.main import main
+
+    case = {"input": "", "output": "1", "float_tolerance": -1}
+    config = _write_suite(tmp_path, "print(1)", [case])
+    assert main(["student", "test", str(tmp_path / "program.py"), str(config)]) == 1
+    assert "float_tolerance" in capsys.readouterr().err
 
 
 def test_missing_program_is_an_error(tmp_path, capsys):

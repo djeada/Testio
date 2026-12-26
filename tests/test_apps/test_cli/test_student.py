@@ -79,6 +79,25 @@ def test_check_syntax_supports_nodejs():
     assert result["errors"] == ["SyntaxError"]
 
 
+def test_student_check_cannot_pass_without_a_toolchain(tmp_path, capsys):
+    path = tmp_path / "solution.c"
+    path.write_text("not valid C")
+    with patch("subprocess.run", side_effect=FileNotFoundError("gcc")):
+        args = build_parser().parse_args(["student", "check", str(path)])
+        assert student.execute_check(args) == 1
+    output = capsys.readouterr().out
+    assert "not found" in output
+    assert "passed" not in output
+
+
+def test_student_check_runs_ruby_syntax_check():
+    with patch("subprocess.run") as run_mock:
+        run_mock.return_value = subprocess.CompletedProcess([], 1, "", "syntax error")
+        result = student.check_syntax(Path("solution.rb"), "ruby")
+    assert run_mock.call_args.args[0] == ["ruby", "-c", "solution.rb"]
+    assert result["valid"] is False
+
+
 def test_run_tests_compiles_c_submission(tmp_path):
     """`student test` must honour compile_command (C, C++, Rust, ...)."""
     import shutil

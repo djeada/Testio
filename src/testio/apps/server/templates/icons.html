@@ -1,0 +1,19 @@
+{% macro icon(name, size=18) -%}
+{% set paths = {
+  'mark': 'M8 3H4v18h4M16 3h4v18h-4M7.5 12l3 3 6-7',
+  'arrow': 'M4 12h16m-7-7 7 7-7 7',
+  'plus': 'M5 12h14M12 5v14',
+  'moon': 'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
+  'sun': 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  'copy': 'M9 9h12v12H9zM5 15H3V3h12v2',
+  'download': 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  'check': 'M4 12l5 5L20 6',
+  'file': 'M14 2H5v20h14V7l-5-5Zm0 0v6h5M9 12h6m-6 4h4',
+  'code': 'M7 6l-5 6 5 6m10-12 5 6-5 6m-4-15-2 18',
+  'clock': 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',
+  'grade': 'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 14l3 3 5-6',
+  'trash': 'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7',
+  'refresh': 'M4 10a8 8 0 0 1 14-3l2 3m0-6v6h-6m6 4a8 8 0 0 1-14 3l-2-3m0 6v-6h6'
+} %}
+<svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}

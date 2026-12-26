@@ -1,53 +1,18 @@
-<!-- HTML code for the student home page -->
-<div class="home">
-    <div class="home__header">
-        <h1 class="home__title">Welcome to Testio</h1>
-        <p class="home__subtitle">Your coding practice and submission platform</p>
-        <p class="home__mode-info">You are in <strong>Student Mode</strong> - Ready to code and learn!</p>
+{% from 'icons.html' import icon %}
+<header class="workspace-head">
+    <div>
+        <h1>My Workspace</h1>
+        <p>Write a program, check its output and send it to your teacher.</p>
     </div>
-    
-    <div class="home__cards home__cards--centered">
-        <div class="home__option-panel home__option-panel--large" tabindex="0" role="button" aria-label="Start Student Mode">
-            <div class="option-panel__badge">Start Here</div>
-            <div class="option-panel__icon" style="font-size: 100px;">🎓</div>
-            <h4 class="option-panel__text">My Workspace</h4>
-            <p class="option-panel__description">
-                Submit your code, test it, and get instant feedback. Perfect for learning and practicing programming.
-            </p>
-            <ul class="option-panel__features">
-                <li>✓ Write and test your code</li>
-                <li>✓ Get instant feedback</li>
-                <li>✓ Multiple language support</li>
-                <li>✓ Submit to your teacher</li>
-            </ul>
-            <div class="option-panel__select-btn" id="student-btn">
-                <span>Start Coding</span>
-                <span class="btn-arrow">→</span>
-            </div>
-        </div>
-    </div>
-    
-    <div class="home__tips">
-        <h3 class="tips__title">💡 Quick Tips</h3>
-        <div class="tips__grid">
-            <div class="tip__item">
-                <span class="tip__icon">⌨️</span>
-                <p class="tip__text">Use <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to quickly run your tests</p>
-            </div>
-            <div class="tip__item">
-                <span class="tip__icon">📝</span>
-                <p class="tip__text">Check the problem description carefully before coding</p>
-            </div>
-            <div class="tip__item">
-                <span class="tip__icon">🔍</span>
-                <p class="tip__text">Review the test results to understand what went wrong</p>
-            </div>
-            <div class="tip__item">
-                <span class="tip__icon">💾</span>
-                <p class="tip__text">Submit your code when you're satisfied with the results</p>
-            </div>
-        </div>
-    </div>
+</header>
+{% include 'bunny_banner.html' %}
+<section class="panel practice">
+    <span class="tool-icon">{{ icon('code', 24) }}</span>
+    <h2>Practice an assignment</h2>
+    <p class="muted">Use <kbd>Ctrl</kbd> + <kbd>Enter</kbd> in the editor to run the available tests. You can revise your code before submitting it for review.</p>
+    <a href="/student" class="action primary">Start coding {{ icon('arrow') }}</a>
+</section>
+<div class="preview-link">
+    {{ icon('clock', 21) }}
+    <p>Taking an exam? Open the session link your teacher shared with you.</p>
 </div>
-
-<script src="/static/js/home.js"></script>

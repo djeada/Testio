@@ -1,0 +1,99 @@
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true" viewBox="0 0 48 48"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Bunny Trail · Testio</title>
+    <link rel="icon" href="/static/img/bunny.svg">
+    <link rel="stylesheet" href="/static/styles/bunny_trail.css">
+    <script type="module" src="/static/js/bunny_trail.js"></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" width="0" height="0">
+    <defs>
+        <g id="i-home" fill="#5987b7" stroke="#385678" stroke-width="3" stroke-linejoin="round">
+            <path d="M9 21v19q0 3 3 3h24q3 0 3-3V21Z" fill="#ffe5a0"/>
+            <path d="M3 20 21 5q3-3 6 0l18 15q1 7-6 6L24 13 9 26q-7 1-6-6Z" fill="#ff876e"/>
+            <path d="M19 43V31q5-6 10 0v12Z"/>
+        </g>
+        <g id="i-map" stroke="#367283" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10 17 5l14 5 13-5v32l-13 6-14-6-13 6Z" fill="#ace497"/>
+            <path d="M17 5v32l14 6V10Z" fill="#87d4df"/>
+            <path d="M9 32q5-17 13-8t15-7" fill="none" stroke="#fff" stroke-dasharray="2 5"/>
+            <circle cx="37" cy="16" r="5" fill="#ff936d"/>
+        </g>
+        <g id="i-hint" stroke="#9e6128" stroke-width="3.1" stroke-linecap="round">
+            <path d="M18 37c0-6-8-7-8-17a14 14 0 1 1 28 0c0 10-8 12-8 17Z" fill="#ffcf3f"/>
+            <path d="M16 19q1-6 7-7" stroke="#fffbd0" fill="none"/>
+            <path d="M18 36v3q6 10 12 0v-3Z" fill="#a2c2d2"/>
+            <path d="m3 8 3 3m39-3-3 3M24 33l-4-10h8Z" fill="none"/>
+        </g>
+        <path id="i-arrow" d="M7 18h17l-5-5q-3-3 0-6l2-2q3-3 6 0l16 16q3 3 0 6L27 43q-3 3-6 0l-2-2q-3-3 0-6l5-5H7q-4 0-4-4v-4q0-4 4-4Z" fill="currentColor"/>
+        <path id="i-run" d="M10 9q0-8 7-4l24 15q6 4 0 8L17 43q-7 4-7-4Z" fill="currentColor"/>
+        <path id="i-undo" d="M19 6 4 19l15 13v-9q15-1 18 15 11-22-18-24Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+        <g id="i-repeat" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="5.6">
+            <path d="M5 23q0-11 11-11h20L29 5m7 7-7 7M43 25q0 11-11 11H12l7 7m-7-7 7-7"/>
+        </g>
+        <path id="i-next" d="m9 10 14 14L9 38m17-28 14 14-14 14" stroke="currentColor" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="i-close" d="m11 11 26 26m0-26L11 37" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+        <path id="i-star" d="m24 3 6 12 14 3-10 10 2 14-12-7-12 7 2-14L4 18l14-3Z" fill="#ffda40" stroke="#db8e26" stroke-width="4" stroke-linejoin="round"/>
+        <g id="i-lock" stroke="currentColor" stroke-linejoin="round" stroke-width="4">
+            <path d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none"/>
+            <rect x="10" y="21" width="28" height="21" rx="6" fill="currentColor"/>
+            <path stroke="white" d="M24 28v6" stroke-linecap="round"/>
+        </g>
+    </defs>
+</svg>
+<main id="game" aria-label="Bunny Trail" aria-describedby="help">
+    {% include 'bunny_landscape.html' %}
+    <h1 class="sr">Bunny Trail</h1>
+    <p class="sr" id="help">Choose arrows to plan the bunny’s hops. Press play to collect all the carrots.
+        Use arrow keys to add hops, Backspace to undo, R to repeat the program twice and Enter to run.
+        The light bulb shows a hint. Progress is saved on this browser.</p>
+    <header>
+        <a class="round" href="/" aria-label="Home">{{ icon('home') }}</a>
+        <button id="map-toggle" aria-label="Open trail map" aria-haspopup="dialog">
+            {{ icon('map') }}<span id="progress" aria-hidden="true"></span>
+        </button>
+        <button class="round" id="hint" aria-label="Show the next step">{{ icon('hint') }}</button>
+    </header>
+    <div id="field">
+        <div id="board" role="img"></div>
+        <div id="celebrate" aria-hidden="true"></div>
+    </div>
+    <section id="controls" aria-label="Build your program">
+        <div id="program">
+            <button id="undo" aria-label="Undo the last hop">{{ icon('undo') }}</button>
+            <div class="strip">
+                <ol id="slots" aria-label="Your program"></ol>
+                <div id="echo" aria-hidden="true" hidden></div>
+            </div>
+            <button id="run" class="green" aria-label="Play program">{{ icon('run') }}</button>
+        </div>
+        <div id="palette" role="group" aria-label="Choose a move">
+            {% for direction in ['left', 'up', 'down', 'right'] %}
+            <button class="tile {{ direction }}" data-move="{{ direction }}" aria-label="Hop {{ direction }}" hidden>{{ icon('arrow') }}</button>
+            {% endfor %}
+            <button id="repeat" class="tile" aria-label="Repeat the whole program twice" aria-pressed="false" hidden>{{ icon('repeat') }}</button>
+        </div>
+    </section>
+    <div id="success" hidden>
+        <button id="replay" class="round" aria-label="Play this puzzle again">{{ icon('repeat') }}</button>
+        <button id="advance" class="green" aria-label="Next puzzle">{{ icon('next') }}</button>
+    </div>
+    <svg id="pointer" aria-hidden="true" viewBox="0 0 74 90" hidden>
+        <path fill="#fffdf5" stroke="#61493d" stroke-width="4.3" stroke-linejoin="round" d="M19 45V12q0-13 13-8 4 2 4 8v17q6-4 12 3 8-2 12 5 10 0 10 12 0 16-11 26v9H27V73L6 50q-6-7 1-11 6-2 12 6Z"/>
+        <path stroke="#dccbb8" stroke-width="4" stroke-linecap="round" d="M35 32v11m13-8v10m11-6v8"/>
+    </svg>
+    <p class="sr" role="status" id="message"></p>
+    <dialog id="trail-map" aria-label="Bunny Trail puzzle map">
+        <button class="round" id="close-map" aria-label="Close map" autofocus>{{ icon('close') }}</button>
+        <div id="stops"></div>
+    </dialog>
+    <noscript>Turn on JavaScript to play Bunny Trail.</noscript>
+</main>
+</body>
+</html>

@@ -23,7 +23,7 @@ class ExecutionManagerInputData:
     command: str = ""
     input: List[str] = field(default_factory=list)
     output: List[str] = field(default_factory=list)
-    timeout: int = 0
+    timeout: float = 0
     use_regex: bool = False
     interleaved: bool = False
     unordered: bool = False
@@ -35,6 +35,8 @@ class ExecutionManagerInputData:
     cwd: str = ""
     # Go binaries reserve large virtual address ranges even for small programs.
     limit_address_space: bool = True
+    ignore_whitespace: bool = False
+    float_tolerance: float | None = None
 
 
 @dataclass
@@ -45,7 +47,7 @@ class ExecutionInputData:
 
     command: str = ""
     input: str = ""
-    timeout: int = 0
+    timeout: float = 0
     cwd: str = ""
     limit_address_space: bool = True
 
@@ -78,6 +80,17 @@ def as_lines(value: Union[str, List[str], None]) -> List[str]:
     return [str(item) for item in value]
 
 
+def as_input_lines(value: Union[str, List[str], None]) -> List[str]:
+    """Split stdin into lines, counting a final newline as a terminator.
+
+    An empty string means EOF. A single newline, like [""], is one blank line.
+    Array elements are already individual lines, including any final blanks.
+    """
+    if isinstance(value, str) and value:
+        return value.removesuffix("\n").split("\n")
+    return as_lines(value)
+
+
 @dataclass
 class ComparisonInputData:
     """
@@ -89,6 +102,8 @@ class ComparisonInputData:
     execution_output: ExecutionOutputData = field(default_factory=ExecutionOutputData)
     use_regex: bool = False
     unordered: bool = False
+    ignore_whitespace: bool = False
+    float_tolerance: float | None = None
 
 
 class ComparisonResult(Enum):
@@ -177,19 +192,23 @@ class ExecutionManagerFactory:
 
     @staticmethod
     def _process_files(
-        test_suite_config: TestSuiteConfig, path: str
+        test_suite_config: TestSuiteConfig,
+        path: str,
+        *,
+        config_file: Optional[Path] = None,
     ) -> Dict[str, List[ExecutionManagerInputData]]:
         """
         Process files by compiling (if needed) and creating execution manager data.
 
         :param test_suite_config: The TestSuiteConfig object
         :param path: Path to file or directory to process
+        :param config_file: Skip the suite itself when grading its directory
         :return: Dictionary mapping file paths to execution manager data lists
         """
         if Path(path).is_dir():
             file_data_dict = {}
             for file in sorted(Path(path).glob("*")):
-                if file.is_file():
+                if file.is_file() and not (config_file and file.samefile(config_file)):
                     file_data_dict[str(file)] = ExecutionManagerFactory.build_for_file(
                         test_suite_config, str(file)
                     )
@@ -257,12 +276,14 @@ class ExecutionManagerFactory:
         for test_data in test_suite_config.tests:
             execution_manager_data = ExecutionManagerInputData(
                 command=command,
-                input=as_lines(test_data.input),
+                input=as_input_lines(test_data.input),
                 output=as_lines(test_data.output),
                 timeout=test_data.timeout,
                 use_regex=test_data.use_regex,
                 interleaved=test_data.interleaved,
                 unordered=test_data.unordered,
+                ignore_whitespace=test_data.ignore_whitespace,
+                float_tolerance=test_data.float_tolerance,
                 limit_address_space=limit_address_space,
             )
             execution_manager_data_list.append(execution_manager_data)
@@ -288,7 +309,9 @@ class ExecutionManagerFactory:
             else str(path_obj)
         )
 
-        return ExecutionManagerFactory._process_files(test_suite_config, path)
+        return ExecutionManagerFactory._process_files(
+            test_suite_config, path, config_file=Path(config_path)
+        )
 
     @staticmethod
     def from_test_suite_config_server(

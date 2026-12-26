@@ -58,11 +58,14 @@ TestSuiteConfig(
 import json
 import math
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from string import Formatter
 from typing import Any, List, Union
 
-from testio.core.execution.command_utils import validate_command_template
+from testio.core.execution.command_utils import split_command, validate_command_template
+from testio.core.execution.data import as_lines
 
 from .data import TestData, TestSuiteConfig
 
@@ -98,6 +101,8 @@ class CONFIG_SCHEMA:
     USE_REGEX: str = "use_regex"
     INTERLEAVED: str = "interleaved"
     UNORDERED: str = "unordered"
+    IGNORE_WHITESPACE: str = "ignore_whitespace"
+    FLOAT_TOLERANCE: str = "float_tolerance"
     COMPILE_COMMAND: str = "compile_command"
     RUN_COMMAND: str = "run_command"
 
@@ -111,7 +116,15 @@ _FLAG_FIELDS = (
     CONFIG_SCHEMA.USE_REGEX,
     CONFIG_SCHEMA.INTERLEAVED,
     CONFIG_SCHEMA.UNORDERED,
+    CONFIG_SCHEMA.IGNORE_WHITESPACE,
 )
+
+
+def _is_finite_number(value: Any) -> bool:
+    # JSON integers are finite, even when too large to convert to float.
+    if isinstance(value, int):
+        return not isinstance(value, bool)
+    return isinstance(value, float) and math.isfinite(value)
 
 
 def _is_text_block(value: Any) -> bool:
@@ -119,8 +132,7 @@ def _is_text_block(value: Any) -> bool:
     if isinstance(value, str):
         return True
     return isinstance(value, list) and all(
-        isinstance(item, (str, int, float)) and not isinstance(item, bool)
-        for item in value
+        isinstance(item, str) or _is_finite_number(item) for item in value
     )
 
 
@@ -128,6 +140,23 @@ def _normalise_text_block(value: Union[str, List[Any]]) -> Union[str, List[str]]
     if isinstance(value, str):
         return value
     return [str(item) for item in value]
+
+
+def _validate_placeholders(command: str, field: str) -> None:
+    """Check each argument as the runner will format it, without expanding it."""
+    if field == CONFIG_SCHEMA.COMPILE_COMMAND:
+        allowed = {"source", "output"}
+    elif "{" in command:
+        allowed = {"output", "dir", "stem"}
+    else:
+        # A plain run command has the program path appended without formatting.
+        return
+
+    formatter = Formatter()
+    for arg in split_command(command):
+        for _, name, spec, conversion in formatter.parse(arg):
+            if name is not None and (name not in allowed or spec or conversion):
+                raise ValueError(f"Invalid placeholder in '{field}': {arg!r}")
 
 
 def validate_config_data(data: Any) -> List[str]:
@@ -138,6 +167,8 @@ def validate_config_data(data: Any) -> List[str]:
     errors: List[str] = []
 
     has_command = False
+    run_command = data.get(CONFIG_SCHEMA.RUN_COMMAND)
+    overrides_command = isinstance(run_command, str) and run_command.strip()
     for field_name in _COMMAND_FIELDS:
         value = data.get(field_name)
         if value is None:
@@ -145,15 +176,17 @@ def validate_config_data(data: Any) -> List[str]:
         if not isinstance(value, str):
             errors.append(f"'{field_name}' must be a string")
             continue
-        has_command = True
         if value.strip():
+            has_command = True
             try:
                 validate_command_template(value, field_name)
+                if field_name != CONFIG_SCHEMA.COMMAND or not overrides_command:
+                    _validate_placeholders(value, field_name)
             except ValueError as exc:
                 errors.append(str(exc))
     if not has_command:
         errors.append(
-            "one of 'command', 'run_command' or 'compile_command' is required"
+            "one of 'command', 'run_command' or 'compile_command' must be non-empty"
         )
 
     path = data.get(CONFIG_SCHEMA.PATH)
@@ -176,21 +209,47 @@ def validate_config_data(data: Any) -> List[str]:
                 errors.append(f"{where}: '{field_name}' is required")
             elif not _is_text_block(test[field_name]):
                 errors.append(
-                    f"{where}: '{field_name}' must be a string or a list of strings"
+                    f"{where}: '{field_name}' must be a string or a list of strings or finite numbers"
                 )
         timeout = test.get(CONFIG_SCHEMA.TIMEOUT, DEFAULT_TIMEOUT_SECONDS)
-        if (
-            isinstance(timeout, bool)
-            or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout)
-            or timeout <= 0
-        ):
+        if not _is_finite_number(timeout) or timeout <= 0:
             errors.append(f"{where}: 'timeout' must be a positive number of seconds")
         elif timeout > max_timeout:
             errors.append(f"{where}: 'timeout' must not exceed {max_timeout:g} seconds")
         for flag in _FLAG_FIELDS:
             if flag in test and not isinstance(test[flag], bool):
                 errors.append(f"{where}: '{flag}' must be true or false")
+
+        # Existing suites may set both flags. Unordered comparison takes precedence.
+        output = test.get(CONFIG_SCHEMA.TEST_OUTPUT)
+        if (
+            test.get(CONFIG_SCHEMA.USE_REGEX) is True
+            and not test.get(CONFIG_SCHEMA.UNORDERED)
+            and _is_text_block(output)
+        ):
+            try:
+                re.compile("\n".join(as_lines(output)))
+            except (re.error, OverflowError, RecursionError, ValueError) as exc:
+                errors.append(f"{where}: invalid regular expression in 'output': {exc}")
+
+        tolerance = test.get(CONFIG_SCHEMA.FLOAT_TOLERANCE)
+        if tolerance is not None and (
+            not _is_finite_number(tolerance) or tolerance < 0
+        ):
+            errors.append(
+                f"{where}: 'float_tolerance' must be a finite non-negative number"
+            )
+
+        token_mode = (
+            test.get(CONFIG_SCHEMA.IGNORE_WHITESPACE) is True or tolerance is not None
+        )
+        if token_mode and (
+            test.get(CONFIG_SCHEMA.USE_REGEX) or test.get(CONFIG_SCHEMA.UNORDERED)
+        ):
+            errors.append(
+                f"{where}: 'ignore_whitespace' and 'float_tolerance' cannot be "
+                "combined with 'use_regex' or 'unordered'"
+            )
 
     return errors
 
@@ -220,6 +279,8 @@ class ConfigParser:
                 use_regex=test.get(CONFIG_SCHEMA.USE_REGEX, False),
                 interleaved=test.get(CONFIG_SCHEMA.INTERLEAVED, False),
                 unordered=test.get(CONFIG_SCHEMA.UNORDERED, False),
+                ignore_whitespace=test.get(CONFIG_SCHEMA.IGNORE_WHITESPACE, False),
+                float_tolerance=test.get(CONFIG_SCHEMA.FLOAT_TOLERANCE),
             )
             for test in json_data[CONFIG_SCHEMA.TESTS]
         ]
@@ -245,7 +306,7 @@ class ConfigParser:
         try:
             with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
             raise ConfigNotParsable(f"invalid JSON: {exc}") from exc
         except OSError as exc:
             raise ConfigNotParsable(f"cannot read {path}: {exc.strerror}") from exc

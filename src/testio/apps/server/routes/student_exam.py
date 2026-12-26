@@ -41,13 +41,13 @@ def student_exam_page(request: Request, session_id: str) -> HTMLResponse:
 
     tests = session["config_data"].get("tests") or []
     templates = request.app.state.templates
-    mode = getattr(request.app.state, "mode", "teacher")
     return templates.TemplateResponse(
         request,
         "student_exam.html",
         {
             "session_id": session_id,
             "total_tests": len(tests) if isinstance(tests, list) else 0,
-            "mode": mode,
+            "mode": "student",
         },
+        headers={"Cache-Control": "private, no-store"},
     )

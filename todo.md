@@ -23,7 +23,6 @@ deployment defects found in the engine, CLI and server (see the
 ## Engine
 - [ ] True interactive (prompt-by-prompt) execution for `interleaved` tests;
   input is currently supplied up front.
-- [ ] Optional whitespace-insensitive and float-tolerance comparison modes.
 - [ ] Per-test weights / partial credit.
 - [ ] Clean up compile output directories after CLI runs (they are removed at
   process exit today; server runs clean up per request).
@@ -42,6 +41,5 @@ deployment defects found in the engine, CLI and server (see the
   Docker and CI.
 - [ ] Configure PyPI trusted publishing (the `pypi` environment used by
   `.github/workflows/release.yml`) before the first tagged release.
-- [ ] Screenshots of the teacher and student UIs in the README.
 - [ ] `testio watch` (re-run on file change) and `testio diff` (compare two
   JSON reports).

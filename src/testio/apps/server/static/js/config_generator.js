@@ -1,381 +1,255 @@
-// Config Generator JavaScript
+const form = document.querySelector('#config-form');
+const cases = document.querySelector('#test-cases-container');
+const preview = document.querySelector('#json-preview');
+const language = document.querySelector('#language');
+const path = document.querySelector('#path');
+const run = document.querySelector('#run_command');
+const compile = document.querySelector('#compile_command');
+const check = document.querySelector('#check-btn');
+const status = document.querySelector('#status');
+const error = document.querySelector('#error');
 
-// State
-let testCaseCounter = 0;
-let jsonData = null;
+const openFile = document.querySelector('#open-file');
+const openButton = document.querySelector('#open-btn');
+const openError = document.querySelector('#open-error');
+let schema;
+let saved;
 
-// DOM Elements
-const configForm = document.getElementById('config-form');
-const testCasesContainer = document.getElementById('test-cases-container');
-const addTestBtn = document.getElementById('add-test-btn');
-const generateBtn = document.getElementById('generate-btn');
-const resetBtn = document.getElementById('reset-btn');
-const copyBtn = document.getElementById('copy-btn');
-const downloadBtn = document.getElementById('download-btn');
-const jsonPreview = document.getElementById('json-preview');
-const testCount = document.getElementById('test-count');
-const validStatus = document.getElementById('valid-status');
+const hints = {
+    exact: 'Spaces and blank lines matter. Trailing newlines are ignored.',
+    ignore_whitespace: 'Compare words in order, ignoring the amount and type of whitespace between them.',
+    float_tolerance: 'Compare numbers within the absolute tolerance. Separate values with whitespace. Other words must match.',
+    unordered: 'Ignore line order and blank lines. Repeated lines still count.',
+    use_regex: 'Use a Python regular expression that matches the entire output.',
+};
 
-// Initialize
-document.addEventListener('DOMContentLoaded', function() {
-    // Add first test case by default
-    addTestCase();
-    
-    // Event listeners
-    if (addTestBtn) {
-        addTestBtn.addEventListener('click', addTestCase);
+function field(card, name) {
+    return card.querySelector(`[name="${name}"]`);
+}
+
+// Textareas normalize CRLF to LF. Keep the original text for untouched
+// fields, particularly regex patterns and inputs for programs that read bytes.
+const originals = new WeakMap();
+function lines(control) {
+    const original = originals.get(control);
+    const text = original && original.display === control.value ? original.raw : control.value;
+    if (text === '') return [];
+    // A final newline terminates the last input line. A second one adds a blank.
+    return (control.name === 'input' ? text.replace(/\n$/, '') : text).split('\n');
+}
+
+function readTest(card) {
+    const mode = field(card, 'match').value;
+    const numeric = mode === 'float_tolerance';
+    const tolerance = field(card, 'tolerance');
+    tolerance.disabled = !numeric;
+    tolerance.parentElement.hidden = !numeric;
+    card.querySelector('.hint').textContent = hints[mode];
+    const timeout = field(card, 'timeout');
+    timeout.setCustomValidity(timeout.valueAsNumber <= 0 ? 'Use a positive timeout.' : '');
+
+    const test = {
+        input: lines(field(card, 'input')),
+        output: lines(field(card, 'output')),
+        timeout: timeout.valueAsNumber,
+    };
+    if (numeric) test.float_tolerance = tolerance.valueAsNumber;
+    else if (mode !== 'exact') test[mode] = true;
+    if (field(card, 'interleaved').checked) test.interleaved = true;
+    return test;
+}
+
+function update() {
+    const config = {$schema: schema, path: path.value};
+    if (run.value.trim()) config.run_command = run.value.trim();
+    if (compile.value.trim()) config.compile_command = compile.value.trim();
+    run.setCustomValidity(config.run_command || config.compile_command ? '' : 'Enter a run or compile command.');
+    config.tests = Array.from(cases.children, readTest);
+    preview.textContent = JSON.stringify(config, null, 2);
+    openError.textContent = '';
+    status.textContent = 'Check validates this draft on the server without running or saving it.';
+    error.textContent = '';
+}
+
+function renumber() {
+    document.querySelector('#test-count').textContent = cases.childElementCount;
+    Array.from(cases.children).forEach((card, index) => {
+        const name = `Test ${index + 1}`;
+        card.querySelector('h3').textContent = name;
+        card.setAttribute('aria-label', name);
+        const remove = card.querySelector('.remove');
+        remove.setAttribute('aria-label', 'Remove ' + name);
+        remove.disabled = cases.childElementCount === 1;
+    });
+    update();
+}
+
+function createCard() {
+    const card = document.querySelector('#case-template').content.firstElementChild.cloneNode(true);
+    card.querySelector('.duplicate').addEventListener('click', () => addTest(card));
+    card.querySelector('.remove').addEventListener('click', () => {
+        const neighbor = card.nextElementSibling || card.previousElementSibling;
+        card.remove();
+        renumber();
+        field(neighbor, 'input').focus();
+    });
+    return card;
+}
+
+function addTest(source = null, focus = true) {
+    const card = createCard();
+    if (source) {
+        for (const control of source.querySelectorAll('[name]')) {
+            const copy = field(card, control.name);
+            if (control.type === 'checkbox') copy.checked = control.checked;
+            else copy.value = control.value;
+            if (originals.has(control)) originals.set(copy, originals.get(control));
+        }
+        source.after(card);
+    } else {
+        cases.append(card);
     }
-    
-    if (generateBtn) {
-        generateBtn.addEventListener('click', generateJSON);
+    renumber();
+    if (focus) field(card, 'input').focus();
+}
+
+document.querySelector('#add-test-btn').addEventListener('click', () => addTest());
+document.querySelector('#reset-btn').addEventListener('click', () => {
+    if (!confirm('Clear these tests and restore the Python preset?')) return;
+    form.reset();
+    schema = undefined;
+    cases.replaceChildren();
+    addTest(null, false);
+    saved = preview.textContent;
+    language.focus();
+});
+
+function loadCard(test) {
+    const card = createCard();
+    for (const name of ['input', 'output']) {
+        const control = field(card, name);
+        control.value = test[name];
+        originals.set(control, {raw: test[name], display: control.value});
     }
-    
-    if (resetBtn) {
-        resetBtn.addEventListener('click', resetForm);
+    field(card, 'timeout').value = test.timeout;
+    field(card, 'interleaved').checked = test.interleaved;
+    if (test.float_tolerance != null) {
+        field(card, 'match').value = 'float_tolerance';
+        field(card, 'tolerance').value = test.float_tolerance;
+    } else {
+        field(card, 'match').value = ['unordered', 'use_regex', 'ignore_whitespace']
+            .find(mode => test[mode]) || 'exact';
     }
-    
-    if (copyBtn) {
-        copyBtn.addEventListener('click', copyToClipboard);
-    }
-    
-    if (downloadBtn) {
-        downloadBtn.addEventListener('click', downloadJSON);
+    return card;
+}
+
+// Validate before touching the current draft. Send the original JSON to
+// Python so large integer lines are stringified before JavaScript sees them.
+openButton.addEventListener('click', () => openFile.click());
+openFile.addEventListener('change', async () => {
+    const file = openFile.files[0];
+    if (!file) return;
+    openFile.value = '';
+    openButton.disabled = true;
+    openError.textContent = '';
+    try {
+        const result = await fetch('/api/config/open', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: file,
+        });
+        if (result.status === 401) throw new Error('Session expired. Download your draft before signing in again.');
+        if (!result.ok) throw new Error(await responseErrorMessage(result, 'Could not open this suite.'));
+        const suite = await result.json();
+        if (saved !== preview.textContent && !confirm('Replace your unsaved changes with the selected suite?')) return;
+        const cards = document.createDocumentFragment();
+        for (const test of suite.tests) cards.append(loadCard(test));
+        cases.replaceChildren(cards);
+        schema = suite.$schema;
+        path.value = suite.path;
+        run.value = suite.run_command;
+        compile.value = suite.compile_command;
+        const preset = Array.from(language.options).find(option =>
+            option.dataset.run === run.value && option.dataset.compile === compile.value);
+        language.value = preset?.value || 'custom';
+        renumber();
+        saved = preview.textContent;
+        status.textContent = 'Opened ' + file.name + '. Download saves a new copy.';
+    } catch (reason) {
+        openError.textContent = reason.message;
+    } finally {
+        openButton.disabled = false;
     }
 });
 
-// Add a new test case
-function addTestCase() {
-    testCaseCounter++;
-    const testCaseId = `test-${testCaseCounter}`;
-    
-    const testCaseCard = document.createElement('div');
-    testCaseCard.className = 'test-case-card';
-    testCaseCard.id = testCaseId;
-    testCaseCard.setAttribute('role', 'group');
-    testCaseCard.setAttribute('aria-label', `Test Case #${testCaseCounter}`);
-    testCaseCard.innerHTML = `
-        <div class="test-case-header">
-            <h3 class="test-case-title">Test Case #${testCaseCounter}</h3>
-            <button type="button" class="remove-test-btn" onclick="removeTestCase('${testCaseId}')">
-                <span>🗑️</span> Remove
-            </button>
-        </div>
-        
-        <div class="form-group">
-            <label class="form-label">
-                Input(s)
-                <span class="tooltip" data-tooltip="Test inputs (one per line). Leave empty for no input">ⓘ</span>
-            </label>
-            <textarea name="input" class="form-textarea" placeholder="Enter test inputs (one per line)&#10;Example:&#10;Alice&#10;25"></textarea>
-            <small class="form-hint">Leave empty if no input required</small>
-        </div>
-        
-        <div class="form-group">
-            <label class="form-label">
-                Expected Output(s) <span class="required">*</span>
-                <span class="tooltip" data-tooltip="Expected outputs (one per line)">ⓘ</span>
-            </label>
-            <textarea name="output" class="form-textarea" placeholder="Enter expected outputs (one per line)&#10;Example:&#10;Hello, Alice!&#10;You are 25 years old." required></textarea>
-        </div>
-        
-        <div class="form-row">
-            <div class="form-group flex-1">
-                <label class="form-label">
-                    Timeout (seconds) <span class="required">*</span>
-                    <span class="tooltip" data-tooltip="Maximum execution time in seconds">ⓘ</span>
-                </label>
-                <input type="number" name="timeout" class="form-input" value="5" min="1" max="300" required>
-            </div>
-        </div>
-        
-        <div class="form-group">
-            <label class="form-checkbox-group">
-                <input type="checkbox" name="interleaved" class="form-checkbox">
-                <span class="form-label" style="margin: 0;">
-                    Interleaved I/O
-                    <span class="tooltip" data-tooltip="For interactive programs that alternate between output and input">ⓘ</span>
-                </span>
-            </label>
-        </div>
-        
-        <div class="form-group">
-            <label class="form-checkbox-group">
-                <input type="checkbox" name="unordered" class="form-checkbox">
-                <span class="form-label" style="margin: 0;">
-                    Unordered Output
-                    <span class="tooltip" data-tooltip="For non-deterministic output where line order doesn't matter">ⓘ</span>
-                </span>
-            </label>
-        </div>
-    `;
-    
-    testCasesContainer.appendChild(testCaseCard);
-    updateTestCount();
-}
-
-// Remove a test case
-function removeTestCase(testCaseId) {
-    const testCase = document.getElementById(testCaseId);
-    if (testCase) {
-        // Only allow removal if there's more than one test case
-        const totalTestCases = testCasesContainer.querySelectorAll('.test-case-card').length;
-        if (totalTestCases > 1) {
-            testCase.remove();
-            updateTestCount();
-        } else {
-            showMessage('error', 'At least one test case is required.');
-        }
+window.addEventListener('beforeunload', event => {
+    if (preview.textContent !== saved) {
+        event.preventDefault();
+        event.returnValue = true;
     }
-}
+});
 
-// Update test count display
-function updateTestCount() {
-    const totalTests = testCasesContainer.querySelectorAll('.test-case-card').length;
-    if (testCount) {
-        testCount.textContent = totalTests;
-    }
-}
+language.addEventListener('change', () => {
+    const preset = language.selectedOptions[0].dataset;
+    if (language.value === 'custom') return;
+    if (/^solution(\.[a-z]+)?$/.test(path.value)) path.value = 'solution' + preset.extension;
+    run.value = preset.run;
+    compile.value = preset.compile;
+    update();
+});
+form.addEventListener('input', event => {
+    if (event.target === run || event.target === compile) language.value = 'custom';
+    update();
+});
 
-// Generate JSON from form
-function generateJSON() {
+// Never apply an asynchronous response to a different draft.
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const draft = preview.textContent;
+    check.disabled = true;
+    status.textContent = 'Checking configuration…';
+    error.textContent = '';
     try {
-        // Get basic configuration
-        const path = document.getElementById('path').value.trim();
-        const runCommand = document.getElementById('run_command').value.trim();
-        const compileCommand = document.getElementById('compile_command').value.trim();
-        
-        // Validate required fields
-        if (!path) {
-            showMessage('error', 'Program path is required.');
-            return;
-        }
-        
-        // Build config object
-        const config = {
-            path: path
-        };
-        
-        // Add compile_command if provided
-        if (compileCommand) {
-            config.compile_command = compileCommand;
-        }
-        
-        // Add run_command if provided
-        if (runCommand) {
-            config.run_command = runCommand;
-        }
-        
-        // Collect test cases
-        const tests = [];
-        const testCards = testCasesContainer.querySelectorAll('.test-case-card');
-        
-        testCards.forEach((card, index) => {
-            const inputTextarea = card.querySelector('textarea[name="input"]');
-            const outputTextarea = card.querySelector('textarea[name="output"]');
-            const timeoutInput = card.querySelector('input[name="timeout"]');
-            const interleavedCheckbox = card.querySelector('input[name="interleaved"]');
-            const unorderedCheckbox = card.querySelector('input[name="unordered"]');
-            
-            const inputValue = inputTextarea.value.trim();
-            const outputValue = outputTextarea.value.trim();
-            const timeoutValue = parseInt(timeoutInput.value);
-            const interleavedValue = interleavedCheckbox.checked;
-            const unorderedValue = unorderedCheckbox.checked;
-            
-            // Validate output
-            if (!outputValue) {
-                throw new Error(`Test Case #${index + 1}: Expected output is required.`);
-            }
-            
-            // Build test object
-            const test = {
-                timeout: timeoutValue
-            };
-            
-            // Parse input (array if multiple lines, string if single line, empty array if none)
-            if (inputValue) {
-                const inputLines = inputValue.split('\n').map(line => line.trim()).filter(line => line);
-                if (inputLines.length === 1) {
-                    test.input = inputLines[0];
-                } else if (inputLines.length > 1) {
-                    test.input = inputLines;
-                } else {
-                    test.input = [];
-                }
-            } else {
-                test.input = [];
-            }
-            
-            // Parse output (array if multiple lines, string if single line)
-            const outputLines = outputValue.split('\n').map(line => line.trim()).filter(line => line);
-            if (outputLines.length === 1) {
-                test.output = outputLines[0];
-            } else {
-                test.output = outputLines;
-            }
-            
-            // Add optional flags
-            if (interleavedValue) {
-                test.interleaved = true;
-            }
-            
-            if (unorderedValue) {
-                test.unordered = true;
-            }
-            
-            tests.push(test);
+        const result = await fetch('/api/config/validate', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: draft,
         });
-        
-        // Add tests to config
-        config.tests = tests;
-        
-        // Store and display JSON
-        jsonData = config;
-        displayJSON(config);
-        
-        // Enable buttons
-        if (copyBtn) copyBtn.disabled = false;
-        if (downloadBtn) downloadBtn.disabled = false;
-        
-        // Update status
-        if (validStatus) {
-            validStatus.textContent = '✅ Valid';
-            validStatus.className = 'info-value info-valid';
+        if (result.status === 401) throw new Error('Session expired. Download your draft before signing in again.');
+        if (!result.ok) throw new Error(await responseErrorMessage(result, 'Could not validate this suite.'));
+        if (draft === preview.textContent) status.textContent = 'Configuration passed the server checks.';
+    } catch (reason) {
+        if (draft === preview.textContent) {
+            status.textContent = '';
+            error.textContent = reason.message;
         }
-        
-        showMessage('success', 'JSON configuration generated successfully!');
-    } catch (error) {
-        console.error('Error generating JSON:', error);
-        showMessage('error', error.message);
-        
-        // Update status
-        if (validStatus) {
-            validStatus.textContent = '❌ Invalid';
-            validStatus.className = 'info-value info-invalid';
-        }
+    } finally {
+        check.disabled = false;
     }
-}
+});
 
-// Display JSON in preview
-function displayJSON(data) {
-    const jsonString = JSON.stringify(data, null, 2);
-    if (jsonPreview) {
-        jsonPreview.innerHTML = `<code>${escapeHtml(jsonString)}</code>`;
-    }
-}
-
-// Copy JSON to clipboard
-async function copyToClipboard() {
-    if (!jsonData) {
-        showMessage('error', 'No JSON to copy. Generate JSON first.');
-        return;
-    }
-    
+document.querySelector('#copy-btn').addEventListener('click', async () => {
+    if (!form.reportValidity()) return;
+    const draft = preview.textContent;
     try {
-        const jsonString = JSON.stringify(jsonData, null, 2);
-        await navigator.clipboard.writeText(jsonString);
-        showMessage('success', 'JSON copied to clipboard!');
-        
-        // Visual feedback
-        if (copyBtn) {
-            const originalText = copyBtn.innerHTML;
-            copyBtn.innerHTML = '<span>✓</span> Copied!';
-            setTimeout(() => {
-                copyBtn.innerHTML = originalText;
-            }, 2000);
-        }
-    } catch (error) {
-        console.error('Copy error:', error);
-        showMessage('error', 'Failed to copy to clipboard.');
+        await navigator.clipboard.writeText(draft);
+        if (draft === preview.textContent) status.textContent = 'JSON copied.';
+    } catch {
+        const range = document.createRange();
+        range.selectNodeContents(preview);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = 'JSON selected. Use your browser’s copy command.';
     }
-}
+});
 
-// Download JSON file
-function downloadJSON() {
-    if (!jsonData) {
-        showMessage('error', 'No JSON to download. Generate JSON first.');
-        return;
-    }
-    
-    try {
-        const jsonString = JSON.stringify(jsonData, null, 2);
-        const blob = new Blob([jsonString], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'config.json';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        
-        showMessage('success', 'JSON file downloaded successfully!');
-    } catch (error) {
-        console.error('Download error:', error);
-        showMessage('error', 'Failed to download JSON file.');
-    }
-}
+document.querySelector('#download-btn').addEventListener('click', () => {
+    if (!form.reportValidity()) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([preview.textContent + '\n'], {type: 'application/json'}));
+    link.download = 'config.json';
+    saved = preview.textContent;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    status.textContent = 'Download requested for config.json.';
+});
 
-// Reset form
-function resetForm() {
-    if (confirm('Are you sure you want to reset the form? All data will be lost.')) {
-        // Clear form
-        if (configForm) {
-            configForm.reset();
-        }
-        
-        // Clear test cases
-        testCasesContainer.innerHTML = '';
-        testCaseCounter = 0;
-        
-        // Add first test case
-        addTestCase();
-        
-        // Reset preview
-        jsonData = null;
-        displayJSON({ path: '', tests: [] });
-        
-        // Disable buttons
-        if (copyBtn) copyBtn.disabled = true;
-        if (downloadBtn) downloadBtn.disabled = true;
-        
-        // Reset status
-        if (validStatus) {
-            validStatus.textContent = '⏳ Pending';
-            validStatus.className = 'info-value info-pending';
-        }
-        
-        showMessage('success', 'Form reset successfully!');
-    }
-}
-
-// Show message
-function showMessage(type, message) {
-    // Remove existing messages
-    const existingMessages = document.querySelectorAll('.message');
-    existingMessages.forEach(msg => msg.remove());
-    
-    // Create new message
-    const messageDiv = document.createElement('div');
-    messageDiv.className = `message message-${type}`;
-    messageDiv.textContent = message;
-    
-    // Insert at the top of the form panel
-    const formPanel = document.querySelector('.form-panel');
-    if (formPanel) {
-        formPanel.insertBefore(messageDiv, formPanel.firstChild);
-        
-        // Auto-remove after 5 seconds
-        setTimeout(() => {
-            messageDiv.remove();
-        }, 5000);
-    }
-}
-
-// Escape HTML to prevent XSS
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
+addTest(null, false);
+saved = preview.textContent;

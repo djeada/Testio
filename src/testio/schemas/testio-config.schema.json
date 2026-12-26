@@ -26,6 +26,7 @@
     "path": {
       "type": "string",
       "minLength": 1,
+      "pattern": "\\S",
       "description": "Program file, or a directory whose files are each tested. Relative to the config file.",
       "examples": ["solution.py", "hello.c", "submissions"]
     },
@@ -36,9 +37,9 @@
     }
   },
   "anyOf": [
-    { "required": ["command"] },
-    { "required": ["run_command"] },
-    { "required": ["compile_command"] }
+    { "required": ["command"], "properties": { "command": { "pattern": "\\S" } } },
+    { "required": ["run_command"], "properties": { "run_command": { "pattern": "\\S" } } },
+    { "required": ["compile_command"], "properties": { "compile_command": { "pattern": "\\S" } } }
   ],
   "$defs": {
     "TextBlock": {
@@ -83,6 +84,35 @@
           "type": "boolean",
           "description": "Compare output lines as a multiset, ignoring order and blank lines.",
           "default": false
+        },
+        "ignore_whitespace": {
+          "type": "boolean",
+          "description": "Compare ordered tokens separated by any amount of whitespace.",
+          "default": false
+        },
+        "float_tolerance": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "default": null,
+          "description": "Absolute tolerance for decimal tokens, including scientific notation. Implies whitespace-insensitive matching. Other tokens must match exactly."
+        }
+      },
+      "if": {
+        "anyOf": [
+          {
+            "required": ["float_tolerance"],
+            "properties": { "float_tolerance": { "type": "number" } }
+          },
+          {
+            "required": ["ignore_whitespace"],
+            "properties": { "ignore_whitespace": { "const": true } }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "use_regex": { "const": false },
+          "unordered": { "const": false }
         }
       }
     }

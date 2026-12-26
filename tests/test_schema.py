@@ -56,6 +56,8 @@ def test_valid_configs_accepted_by_both(config):
     "config",
     [
         {"path": "p.py", "tests": []},
+        {"command": "   ", "path": "p.py", "tests": []},
+        {"command": "python3", "path": "   ", "tests": []},
         {"command": "python3", "tests": []},
         {"command": "python3", "path": "p.py", "tests": {}},
         {"command": "python3", "path": "p.py", "tests": [{"output": "x"}]},
@@ -74,3 +76,31 @@ def test_valid_configs_accepted_by_both(config):
 def test_invalid_configs_rejected_by_both(config):
     assert _schema_errors(config) != []
     assert validate_config_data(config) != []
+
+
+@pytest.mark.parametrize(
+    "options,valid",
+    [
+        ({"ignore_whitespace": True}, True),
+        ({"float_tolerance": 0}, True),
+        ({"float_tolerance": 0.01, "ignore_whitespace": True}, True),
+        ({"ignore_whitespace": False, "use_regex": True, "unordered": True}, True),
+        ({"ignore_whitespace": 1}, False),
+        ({"float_tolerance": -1}, False),
+        ({"float_tolerance": True}, False),
+        ({"float_tolerance": "1"}, False),
+        ({"float_tolerance": None, "use_regex": True}, True),
+        ({"float_tolerance": 0, "use_regex": True}, False),
+        ({"float_tolerance": 1, "unordered": True}, False),
+        ({"ignore_whitespace": True, "use_regex": True}, False),
+        ({"ignore_whitespace": True, "unordered": True}, False),
+    ],
+)
+def test_token_matching_validation(options, valid):
+    config = {
+        "command": "python3",
+        "path": "p.py",
+        "tests": [{"input": "", "output": "1", **options}],
+    }
+    assert (not _schema_errors(config)) == valid
+    assert (not validate_config_data(config)) == valid

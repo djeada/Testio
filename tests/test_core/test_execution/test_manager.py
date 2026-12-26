@@ -1,9 +1,17 @@
 """Tests for ExecutionManager."""
 
+import shlex
 import sys
 from pathlib import Path
 
-from testio.core.execution.data import ComparisonResult, ExecutionManagerInputData
+import pytest
+
+from testio.core.config_parser.parsers import ConfigParser
+from testio.core.execution.data import (
+    ComparisonResult,
+    ExecutionManagerFactory,
+    ExecutionManagerInputData,
+)
 from testio.core.execution.manager import ExecutionManager
 
 
@@ -57,11 +65,7 @@ def test_compile_error_is_reported_not_dropped(tmp_path):
     """A submission that fails to compile must show up as a failed result."""
     import shutil
 
-    import pytest
-
     from testio.core.config_parser.data import TestData, TestSuiteConfig
-    from testio.core.execution.data import ComparisonResult, ExecutionManagerFactory
-    from testio.core.execution.manager import ExecutionManager
 
     if shutil.which("gcc") is None:
         pytest.skip("gcc not available")
@@ -89,7 +93,6 @@ def test_compile_error_is_reported_not_dropped(tmp_path):
 def test_go_compilation_skips_virtual_memory_limit():
     """Only Go-built programs opt out of RLIMIT_AS, not other compilers."""
     from testio.core.config_parser.data import TestData, TestSuiteConfig
-    from testio.core.execution.data import ExecutionManagerFactory
 
     for command, should_limit in (
         ("go build -o {output} {source}", False),
@@ -106,3 +109,50 @@ def test_go_compilation_skips_virtual_memory_limit():
             config, "solution.go"
         )
         assert data[0].limit_address_space is should_limit
+
+
+@pytest.mark.parametrize("interleaved", [False, True])
+def test_stdin_distinguishes_eof_and_blank_lines(tmp_path, interleaved):
+    program = tmp_path / "count.py"
+    program.write_text("import sys\nprint(repr(sys.stdin.read()))\n")
+    examples = [
+        ([], ""),
+        ("", ""),
+        ([""], "\n"),
+        ("\n", "\n"),
+        (["", ""], "\n\n"),
+        (["x", ""], "x\n\n"),
+        ("x\n", "x\n"),
+        ("x\n\n", "x\n\n"),
+        ("x\n\ny", "x\n\ny\n"),
+    ]
+    config = ConfigParser().parse_from_json(
+        {
+            "command": "python3",
+            "path": program.name,
+            "tests": [
+                {"input": value, "output": repr(stdin), "interleaved": interleaved}
+                for value, stdin in examples
+            ],
+        }
+    )
+    for test in ExecutionManagerFactory.build_for_file(config, str(program)):
+        result = ExecutionManager().run(test)
+        assert result.result == ComparisonResult.MATCH, result
+
+
+def test_crlf_normalization_keeps_whitespace_and_regex_patterns():
+    program = r"import sys; sys.stdout.buffer.write(b'x\r\ny \r\n\r\n')"
+    data = _make_input(
+        command=shlex.join([sys.executable, "-c", program]),
+        inputs=[],
+        outputs=["x\r\ny \r\n"],
+    )
+    result = ExecutionManager().run(data)
+    assert result.result == ComparisonResult.MATCH
+    assert result.output == result.expected_output == "x\ny "
+
+    data.use_regex = True
+    result = ExecutionManager().run(data)
+    assert result.expected_output == "x\r\ny \r\n"
+    assert result.result == ComparisonResult.MISMATCH

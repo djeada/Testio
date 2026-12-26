@@ -6,10 +6,18 @@ Teachers can use this to generate printable materials for students.
 import argparse
 import html as html_lib
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+from testio.apps.cli.output_paths import check_output_paths
+from testio.core.config_parser.parsers import (
+    DEFAULT_TIMEOUT_SECONDS,
+    validate_config_data,
+)
+from testio.core.execution.data import as_input_lines, as_lines
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -75,6 +83,41 @@ def load_config(config_path: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _mode_label(test: Dict[str, Any]) -> str:
+    """Describe the effective matching rules on both student and teacher copies."""
+    modes = []
+    if test.get("interleaved"):
+        modes.append("Interactive (interleaved I/O)")
+    if test.get("unordered"):
+        modes.append("Unordered output")
+    elif test.get("use_regex"):
+        modes.append("Regex matching")
+    elif test.get("float_tolerance") is not None:
+        modes.append(
+            f"Absolute tolerance {test['float_tolerance']} (ignore whitespace)"
+        )
+    elif test.get("ignore_whitespace"):
+        modes.append("Ignore whitespace")
+    return ", ".join(modes)
+
+
+def _input_text(test: Dict[str, Any]) -> str:
+    lines = as_input_lines(test.get("input"))
+    return "\n".join(lines) if lines else "(no input)"
+
+
+def _output_text(test: Dict[str, Any]) -> str:
+    lines = as_lines(test.get("output"))
+    return "\n".join(lines) if lines else "(no output expected)"
+
+
+def _markdown_block(text: str) -> str:
+    # Keep any backtick fences in a submission inside the example.
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{text}\n{fence}"
+
+
 def generate_markdown(
     config: Dict[str, Any],
     config_path: Path,
@@ -126,52 +169,26 @@ def generate_markdown(
         lines.append("")
 
         # Timeout
-        timeout = test.get("timeout", "N/A")
+        timeout = test.get("timeout", DEFAULT_TIMEOUT_SECONDS)
         lines.append(f"**Timeout:** {timeout} seconds")
         lines.append("")
 
         # Special flags
-        flags = []
-        if test.get("interleaved"):
-            flags.append("Interactive (interleaved I/O)")
-        if test.get("unordered"):
-            flags.append("Unordered output")
-        if test.get("use_regex"):
-            flags.append("Regex matching")
-        if flags:
-            lines.append(f"**Mode:** {', '.join(flags)}")
+        mode = _mode_label(test)
+        if mode:
+            lines.append(f"**Mode:** {mode}")
             lines.append("")
 
         # Input
         if include_inputs:
-            inp = test.get("input", [])
-            if isinstance(inp, str):
-                inp = [inp] if inp else []
-
             lines.append("**Input:**")
-            lines.append("```")
-            if inp:
-                for line in inp:
-                    lines.append(line)
-            else:
-                lines.append("(no input)")
-            lines.append("```")
+            lines.append(_markdown_block(_input_text(test)))
             lines.append("")
 
         # Expected output (only if solutions are included)
         if include_solutions:
-            out = test.get("output", [])
-            if isinstance(out, str):
-                out = [out] if out else []
-
             lines.append("**Expected Output:**")
-            lines.append("```")
-            if out:
-                for line in out:
-                    lines.append(line)
-            else:
-                lines.append("(no output expected)")
-            lines.append("```")
+            lines.append(_markdown_block(_output_text(test)))
             lines.append("")
         else:
             lines.append("**Expected Output:** *(hidden)*")
@@ -208,40 +225,23 @@ def generate_html(
 
     test_cases_html = []
     for i, test in enumerate(tests, 1):
-        inp = test.get("input", [])
-        if isinstance(inp, str):
-            inp = [inp] if inp else []
-        out = test.get("output", [])
-        if isinstance(out, str):
-            out = [out] if out else []
-
-        flags = []
-        if test.get("interleaved"):
-            flags.append("Interactive")
-        if test.get("unordered"):
-            flags.append("Unordered")
-        if test.get("use_regex"):
-            flags.append("Regex")
-
         input_html = ""
         if include_inputs:
-            input_lines = html_lib.escape("\n".join(inp) if inp else "(no input)")
+            input_lines = html_lib.escape(_input_text(test))
             input_html = f"""
             <div class="section">
                 <h4>Input:</h4>
-                <pre>{input_lines}</pre>
+                <pre><code>{input_lines}</code></pre>
             </div>
             """
 
         output_html = ""
         if include_solutions:
-            output_lines = html_lib.escape(
-                "\n".join(out) if out else "(no output expected)"
-            )
+            output_lines = html_lib.escape(_output_text(test))
             output_html = f"""
             <div class="section">
                 <h4>Expected Output:</h4>
-                <pre>{output_lines}</pre>
+                <pre><code>{output_lines}</code></pre>
             </div>
             """
         else:
@@ -252,12 +252,14 @@ def generate_html(
             </div>
             """
 
-        flags_html = f'<span class="flags">({", ".join(flags)})</span>' if flags else ""
+        mode = html_lib.escape(_mode_label(test))
+        flags_html = f'<span class="flags">({mode})</span>' if mode else ""
+        timeout = html_lib.escape(str(test.get("timeout", DEFAULT_TIMEOUT_SECONDS)))
 
         test_cases_html.append(f"""
         <div class="test-case">
             <h3>Test Case {i} {flags_html}</h3>
-            <p><strong>Timeout:</strong> {html_lib.escape(str(test.get('timeout', 'N/A')))} seconds</p>
+            <p><strong>Timeout:</strong> {timeout} seconds</p>
             {input_html}
             {output_html}
         </div>
@@ -338,6 +340,7 @@ def generate_html(
     <div class="info">
         <strong>Program:</strong> <code>{html_lib.escape(str(config.get('path', 'program')))}</code><br>
         {'<strong>Command:</strong> <code>' + html_lib.escape(str(config['command'])) + '</code><br>' if config.get('command') else ''}
+        {'<strong>Run command:</strong> <code>' + html_lib.escape(str(config['run_command'])) + '</code><br>' if config.get('run_command') else ''}
         {'<strong>Compile:</strong> <code>' + html_lib.escape(str(config['compile_command'])) + '</code><br>' if config.get('compile_command') else ''}
         <strong>Total test cases:</strong> {len(tests)}
     </div>
@@ -410,14 +413,14 @@ def execute(args: argparse.Namespace) -> int:
     for config_file in args.config_files:
         config_path = Path(config_file)
         config = load_config(config_path)
-        if config:
-            configs.append((config_path, config))
-
-    if not configs:
-        print("Error: No valid configuration files found.")
-        return 1
-
-    print(f"Exporting {len(configs)} configuration(s)...")
+        errors = validate_config_data(config)
+        if errors:
+            print(
+                f"Error: Invalid config '{config_path}': {'; '.join(errors)}",
+                file=sys.stderr,
+            )
+            return 1
+        configs.append((config_path, config))
 
     formats_to_generate = []
     if args.format == "all":
@@ -425,6 +428,18 @@ def execute(args: argparse.Namespace) -> int:
     else:
         formats_to_generate = [args.format]
 
+    # PDF generation may fall back to HTML. Include that path in the preflight.
+    destinations = ["pdf", "html"] if args.format == "pdf" else formats_to_generate
+    inputs = [
+        p for path, config in configs for p in (path, path.parent / config["path"])
+    ]
+    outputs = [
+        output_dir / f"{path.stem}.{fmt}" for path, _ in configs for fmt in destinations
+    ]
+    if not check_output_paths(outputs, inputs):
+        return 1
+
+    print(f"Exporting {len(configs)} configuration(s)...")
     pdf_failed = False
     for config_path, config in configs:
         base_name = config_path.stem

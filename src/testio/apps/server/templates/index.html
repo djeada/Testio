@@ -1,9 +1,14 @@
 {% extends 'base_page.html' %}
-
+{% block title %}{{ mode|title }} workspace · Testio{% endblock %}
+{% block additional_styles %}
+<link rel="stylesheet" href="/static/styles/home.css">
+{% endblock %}
 {% block body %}
+<div class="workspace">
     {% if mode == 'student' %}
         {% include 'home_student.html' %}
     {% else %}
         {% include 'home_teacher.html' %}
     {% endif %}
+</div>
 {% endblock %}

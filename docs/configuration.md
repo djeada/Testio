@@ -1,33 +1,61 @@
 # Test suite configuration
 
-A Testio test suite is a JSON file. The formal definition is
-[`src/testio/schemas/testio-config.schema.json`](../src/testio/schemas/testio-config.schema.json);
-editors that understand JSON Schema will autocomplete and validate it if you add
+A Testio suite is a JSON file. For completion and validation in editors that
+support [JSON Schema](../src/testio/schemas/testio-config.schema.json), add
+the following `$schema` property to your suite.
 
 ```json
 { "$schema": "https://raw.githubusercontent.com/djeada/Testio/main/src/testio/schemas/testio-config.schema.json" }
 ```
 
-Check a file without running anything:
+## Create and check a suite
+
+Run `testio generate config.json -t python` and choose **advanced options** to
+set the comparison rule for each test. The choices are `exact`, `unordered`,
+`regex`, `ignore-whitespace` and `numeric`. For `numeric`, enter the largest
+absolute error you will accept. Press Enter to accept zero. Use `-n` to skip
+the prompts and generate a sample suite. Noninteractive generation stops
+if the destination already exists. Use `-n --force` to replace that file.
+
+In the teacher workspace, open **Config**, select a language preset and set
+**Compare output** for each case. **Check** sends the current JSON to the
+server for validation. **Copy** and **Download** use the current preview.
+
+To revise a trusted suite, select **Open JSON**. The server validates the
+file without running programs or replacing the current practice suite.
+The builder displays the effective run command and comparison rule. It
+converts numeric lines to text and fills in default timeouts. If a file
+contains extra fields the form cannot preserve, the builder keeps the
+current draft intact and reports the unsupported fields. Download an edited
+copy before leaving the page.
+
+You can check one or more files on the command line without executing code.
 
 ```bash
-testio validate config.json            # structural errors -> exit code 1
-testio validate config.json --strict   # also warn about risky timeouts etc.
+testio validate config.json
+testio validate config.json --strict
+testio validate config.json --fix
 ```
+
+Validation errors produce exit status 1. `--strict` adds warnings about
+settings such as very short timeouts. Warnings alone leave the exit status
+at 0. `--fix` normalises **valid files in place**. It converts string inputs
+and outputs to lists of lines, preserves spaces and blank lines, and fills in
+missing timeouts. Invalid files stay unchanged.
 
 ## Top-level fields
 
 | Field | Required | Meaning |
 |---|---|---|
-| `path` | yes | Program to test, relative to the config file. If it is a directory, every file in it is tested separately (one result per student/program). |
+| `path` | yes | Program to test, relative to the config file. If it is a directory, each file other than the suite itself is tested separately. |
 | `tests` | yes | List of test cases (see below). |
-| `command` | one of the three | Interpreter to run the program with; the program path is appended: `"python3"` runs `python3 <path>`. |
+| `command` | one of the three | Interpreter to run the program. Testio appends the program path, so `"python3"` runs `python3 <path>`. |
 | `run_command` | one of the three | Same as `command` and takes precedence over it. |
-| `compile_command` | one of the three | Build step run before testing. `{source}` is replaced by the source file name, `{output}` by the path of the produced binary, e.g. `"gcc {source} -o {output}"`. With no `run_command`, the compiled binary is executed directly. |
+| `compile_command` | one of the three | Build step run before testing. `{source}` is the source file name and `{output}` is the binary path. Omit both `command` and `run_command` to execute the compiled binary directly. |
 
-Commands are split like a shell would split them but are **not** run through a
-shell: pipes, redirections and `$VARS` have no effect. The executable must be
-one of `python`, `python3`, `node`, `ruby`, `perl`, `java`, `javac`, `go`,
+Testio splits arguments using shell quoting rules and runs the command
+directly. Pipes, redirections and `$VARS` have no effect. The executable must be
+one of `python`, `python2`, `python3`, `node`, `nodejs`, `ruby`, `perl`, `java`, `javac`, `go`,
 `gcc`, `g++`, `clang`, `rustc` (by name or absolute path), or a local
 `./program`. Add more with `TESTIO_ALLOWED_EXECUTABLES=bash,php`.
 
@@ -35,16 +63,54 @@ one of `python`, `python3`, `node`, `ruby`, `perl`, `java`, `javac`, `go`,
 
 | Field | Default | Meaning |
 |---|---|---|
-| `input` | required | Standard input. Either a list of lines (`["5", "3"]`) or one string (`"5\n3"`). |
+| `input` | required | Standard input as a list of lines (`["5", "3"]`) or a string (`"5\n3"`). Use `[]` for no input. Numbers in lists are converted to strings. |
 | `output` | required | Expected standard output, same format as `input`. |
-| `timeout` | `5` | Wall-clock limit in seconds (max `TESTIO_MAX_TEST_TIMEOUT`, default 300). |
+| `timeout` | `5` | Positive wall-clock limit in seconds. Fractions are allowed. The maximum is `TESTIO_MAX_TEST_TIMEOUT` (default 300). |
+| `ignore_whitespace` | `false` | Compare whitespace-separated tokens in order. |
+| `float_tolerance` | `null` | Allow a finite, non-negative absolute error for each numeric token. This also ignores whitespace differences. |
 | `use_regex` | `false` | `output` is a regular expression that must match the **entire** output. |
-| `unordered` | `false` | Compare lines as a multiset: order and blank lines are ignored, duplicates count. |
+| `unordered` | `false` | Ignore line order and blank lines. Duplicate lines count. |
 | `interleaved` | `false` | For programs that prompt and read repeatedly. Input lines are supplied in order. |
+
+### Empty input and blank lines
+
+Use `[]` or `""` for immediate end of input. Each array entry supplies one
+line, even an empty entry at the end. Use `[""]` for one blank line and
+`["5", ""]` for a number followed by a blank line. In a string, the final
+newline terminates the current line. For example, `"5\n"` supplies one line
+and `"5\n\n"` supplies two. Standard and interleaved runs follow the same rule.
+
+## Choose a comparison rule
+
+Each test defaults to **exact text**. Trailing newlines are ignored and
+other whitespace matters. The runner removes carriage returns from program
+output and literal expectations. A regex pattern is used as written.
+
+Use the [square-root suite](../examples/flexible_matching) to try these
+rules with the same program.
+
+| Test option | Expected output | Passing output | Failing output |
+|---|---|---|---|
+| `"ignore_whitespace": true` | `"sqrt 4.0000"` | `"sqrt\t4.0000"` | `"sqrt 4"` |
+| `"float_tolerance": 0.0002` | `"sqrt 1.414"` | `"sqrt 1.4142"` | `"sqrt 1.4143"` |
+| `"float_tolerance": 0` | `"sqrt 5e0"` | `"sqrt 5.0000"` | `"root 5"` |
+
+Both options split the output on whitespace, including tabs and newlines.
+The number and order of tokens must match. Numeric mode compares signed
+decimal numbers, including scientific notation, with an inclusive absolute
+limit. Other tokens must match exactly. For example, separate a unit with a
+space in `"12 kg"` so the tolerance applies to `12`. The token `"12kg"` is
+plain text.
+
+Omitting `float_tolerance` or setting it to `null` disables numeric matching.
+Zero still enables it. Setting `ignore_whitespace` alongside a numeric
+tolerance is redundant and allowed. Validation rejects either active option
+in combination with `use_regex` or `unordered`. For existing suites that
+enable both `unordered` and `use_regex`, unordered line matching takes precedence.
 
 ## How a result is decided
 
-Each test ends in exactly one state:
+Each test ends in one of four states.
 
 | Result | When |
 |---|---|
@@ -53,15 +119,8 @@ Each test ends in exactly one state:
 | `EXECUTION_ERROR` | Compilation failed, the program exited non-zero or was killed by a signal (e.g. a segfault), it printed more than the output limit, or it could not be started. |
 | `TIMEOUT` | The program ran longer than `timeout`. |
 
-Comparison details:
-
-* Trailing newlines at the end of the output are ignored on both sides; all
-  other whitespace is significant.
-* `\r` characters are removed, so Windows line endings compare equal.
-* Anything written to standard error is shown in the report but does not fail
-  a test by itself. Warnings are fine; a non-zero exit status is not.
-* Output that is not valid UTF-8 is decoded with replacement characters
-  instead of crashing the run.
+The report includes standard error. Warnings alone do not fail a test.
+The runner decodes invalid UTF-8 with replacement characters.
 
 ## Exit status of `testio run`
 
@@ -73,7 +132,7 @@ Comparison details:
 
 This makes `testio run` usable directly as a CI step.
 
-## Example: C program with compilation
+## Compile a C program
 
 ```json
 {
@@ -86,6 +145,5 @@ This makes `testio run` usable directly as a CI step.
 }
 ```
 
-More complete examples live in [`examples/`](../examples); each one's
-README states the result it is expected to produce, and the test suite
-checks every one of them.
+Each [example](../examples) includes a README with its expected result.
+Testio's own test suite checks those results.

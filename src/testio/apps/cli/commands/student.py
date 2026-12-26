@@ -11,10 +11,11 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from testio.core.config_parser.parsers import ConfigParser
+from testio.core.config_parser.parsers import ConfigNotParsable, ConfigParser
 from testio.core.execution.data import (
     ComparisonResult,
     ExecutionManagerFactory,
+    as_input_lines,
 )
 from testio.core.execution.manager import ExecutionManager
 
@@ -77,7 +78,17 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         "--language",
         "-l",
         type=str,
-        choices=["python", "c", "cpp", "java", "go", "rust", "javascript", "js"],
+        choices=[
+            "python",
+            "c",
+            "cpp",
+            "java",
+            "go",
+            "rust",
+            "javascript",
+            "js",
+            "ruby",
+        ],
         help="Programming language (auto-detected if not specified)",
     )
     check_parser.set_defaults(func=execute_check)
@@ -189,6 +200,17 @@ def check_syntax(file_path: Path, language: str) -> Dict[str, Any]:
                 result["valid"] = False
                 result["errors"].append(proc.stderr.strip())
 
+        elif language == "ruby":
+            proc = subprocess.run(
+                ["ruby", "-c", str(file_path)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if proc.returncode != 0:
+                result["valid"] = False
+                result["errors"].append(proc.stderr.strip())
+
         elif language == "go":
             proc = subprocess.run(
                 ["go", "build", "-o", os.devnull, str(file_path)],
@@ -212,13 +234,15 @@ def check_syntax(file_path: Path, language: str) -> Dict[str, Any]:
                 result["errors"].append(proc.stderr.strip())
 
         else:
-            result["warnings"].append(f"Syntax checking not supported for {language}")
+            result["valid"] = False
+            result["errors"].append(f"Syntax checking not supported for {language}")
 
     except subprocess.TimeoutExpired:
         result["valid"] = False
         result["errors"].append("Compilation/syntax check timed out")
     except FileNotFoundError as e:
-        result["warnings"].append(f"Compiler not found: {e}")
+        result["valid"] = False
+        result["errors"].append(f"Compiler or interpreter not found: {e}")
     except Exception as e:
         result["valid"] = False
         result["errors"].append(f"Error during check: {e}")
@@ -245,6 +269,8 @@ def run_tests(
     """
     parser = ConfigParser()
     test_suite_config = parser.parse_from_json(config)
+    if not test_suite_config.tests:
+        raise ConfigNotParsable("No test cases defined")
 
     # Compile (if the config says so) and create execution data for the file
     execution_data = ExecutionManagerFactory.build_for_file(
@@ -311,13 +337,17 @@ def execute_test(args: argparse.Namespace) -> int:
 
     # Run tests
     print("Running tests...")
-    results = run_tests(
-        submission_path,
-        config,
-        config_path,
-        show_expected=args.show_expected,
-        verbose=args.verbose,
-    )
+    try:
+        results = run_tests(
+            submission_path,
+            config,
+            config_path,
+            show_expected=args.show_expected,
+            verbose=args.verbose,
+        )
+    except ConfigNotParsable as exc:
+        print(f"Error: Invalid config '{config_path}': {exc.reason}", file=sys.stderr)
+        return 1
 
     # Display results
     print()
@@ -401,29 +431,28 @@ def execute_practice(args: argparse.Namespace) -> int:
         print(f"Error: Config file '{config_path}' not found.")
         return 1
 
-    # Load config
     try:
-        with open(config_path) as f:
-            config = json.load(f)
-    except Exception as e:
-        print(f"Error: Failed to load config: {e}")
+        suite = ConfigParser().parse_from_path(config_path)
+    except ConfigNotParsable as exc:
+        print(f"Error: Invalid config '{config_path}': {exc.reason}", file=sys.stderr)
+        return 1
+    if not suite.tests:
+        print(f"Error: '{config_path}' defines no tests.", file=sys.stderr)
         return 1
 
     print("=" * 50)
     print("TESTIO - Practice Mode")
     print("=" * 50)
     print(f"Problem: {config_path.stem}")
-    print(f"Test cases: {len(config.get('tests', []))}")
+    print(f"Test cases: {len(suite.tests)}")
     print()
 
     # Show test case information
     print("Available test cases:")
-    for i, test in enumerate(config.get("tests", []), 1):
-        inp = test.get("input", [])
-        if isinstance(inp, str):
-            inp = [inp] if inp else []
-        timeout = test.get("timeout", "N/A")
-        print(f"  Test {i}: {len(inp)} input(s), {timeout}s timeout")
+    for i, test in enumerate(suite.tests, 1):
+        print(
+            f"  Test {i}: {len(as_input_lines(test.input))} input(s), {test.timeout}s timeout"
+        )
 
     print()
     print("To test your solution, use:")

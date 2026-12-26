@@ -8,13 +8,15 @@ Testio runs programs against **input → expected output** test suites. Use it t
 grade student submissions in bulk, run an exam or homework through a web UI,
 or gate a CI pipeline on the observable behaviour of a command-line program.
 
-![testio](https://github.com/djeada/Testio/assets/37275728/ab799306-e5b3-457c-bb69-0a4322ee6ad2)
+| Teacher · Homework results | Student · Exam |
+| --- | --- |
+| ![Teacher grading three programs and filtering results](resources/teacher-workspace.png) | ![Student checking a square-root program before submitting](resources/student-exam.png) |
 
-- **Any language**: Python, C, C++, Java, JavaScript, Ruby, Go, Rust… with an optional compile step.
-- **Honest results**: a test passes only if the program exits cleanly *and* its output matches. Crashes, segfaults, timeouts, output floods and compile errors are all reported as failures.
-- **Flexible matching**: exact, regular expression, or order-insensitive.
-- **CI friendly**: non-zero exit code on failure; JSON, JUnit XML and TAP reports.
-- **Classroom tooling**: batch grading with CSV/HTML/JSON reports, printable problem sheets, assignment scaffolding, student self-check, and a web UI for homework and exams.
+- **Run interpreted or compiled programs** in Python, C, C++, Java, JavaScript, Ruby, Go, Rust and more.
+- **Choose how each test compares output.** Require exact text, ignore whitespace, allow a numeric tolerance, match a regular expression or accept lines in any order.
+- **Catch failures in CI.** A passing test requires both a clean exit and matching output. Crashes, timeouts, excess output and build errors fail the run. Export JSON, JUnit XML or TAP reports.
+- **Grade a class.** Create assignments, print problem sheets, let students check their work and review homework or exam results.
+- **Introduce programming before reading.** Children plan hops, fix mistakes and discover loops in [Bunny Trail](#bunny-trail).
 
 ## Install
 
@@ -54,25 +56,34 @@ EOF
 testio run config.json      # exit code 0 = all passed, 1 = failures
 ```
 
-The full config format (compiled languages, regex and unordered matching,
-interactive programs, how pass/fail is decided) is in
-**[docs/configuration.md](docs/configuration.md)**. Every directory in
-[`examples/`](examples) is a runnable suite whose README states its expected
-result.
+Exact matching is the default. To try grading a calculation where rounding
+and spacing can vary, run the [square-root example](examples/flexible_matching)
+from a checkout.
+
+```bash
+testio run examples/flexible_matching/config.json
+```
+
+See the [configuration guide](docs/configuration.md) for all matching rules
+and the [examples](examples) for runnable suites with their expected results.
 
 ## CLI
 
 | Command | What it does |
 |---|---|
 | `testio run config.json` | Run a suite. `-q` summary only, `-f json\|junitxml\|tap` machine-readable output, `-o FILE` write a report. |
-| `testio validate config.json…` | Check configs without running them (`--strict` for best-practice warnings, `--fix` to normalise). |
-| `testio batch config.json submissions/` | Grade every file in a directory; `-f csv\|html\|json\|text`, `-o FILE`, `--parallel N`. |
-| `testio export config.json -f html\|md\|pdf\|all` | Printable problem sheet; `--include-solutions` for the teacher copy. PDF needs `pip install 'testio[pdf]'`. |
-| `testio generate config.json -t python\|c\|java…` | Create a config template (interactive unless `-n`). |
+| `testio validate config.json…` | Check configs without running them. Use `--strict` for extra warnings or `--fix` to normalise valid files in place. |
+| `testio batch config.json submissions/` | Grade every file in a directory. Choose `-f csv\|html\|json\|text`, `-o FILE` and `--parallel N`. |
+| `testio export config.json -f html\|md\|pdf\|all` | Print a problem sheet with each test's comparison rule. Use `--include-solutions` for the teacher copy. PDF needs `pip install 'testio[pdf]'`. |
+| `testio generate config.json -t python\|c\|java…` | Build a suite interactively. Choose advanced options to set matching per test, or use `-n` for a starter file. Use `-n --force` to replace an existing config. |
 | `testio init homework1 -t homework\|exam\|lab -l python` | Scaffold an assignment directory. |
 | `testio student test solution.py config.json` | Student self-check with friendly output (`check`, `practice` also available). |
 
-In CI:
+Keep reports outside submission directories. Testio refuses to overwrite an
+input file with a report. Directory grading skips the suite file, and
+`batch` counts a repeated path just once.
+
+For a CI workflow with a test suite in `tests/config.json`, use these steps.
 
 ```yaml
 - run: pip install git+https://github.com/djeada/Testio.git
@@ -81,22 +92,62 @@ In CI:
 
 ## Web UI
 
+Try the teacher workspace locally with programs you trust. Enter a private
+teacher key at the Bash prompt and use the same key to sign in.
+
 ```bash
-export TESTIO_TEACHER_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+read -rs -p "Teacher key: " TESTIO_TEACHER_API_KEY
+export TESTIO_TEACHER_API_KEY
 testio-server --mode teacher --host 127.0.0.1 --port 5000
-testio-server --mode student --host 0.0.0.0 --port 5001   # separate student-facing instance
 ```
 
-Teacher mode has the config generator, homework grading and exam management;
-student mode only has the submission workspace and exams. API docs are served
-at `/docs`. Deployment, authentication and all environment variables are
-covered in **[docs/deployment.md](docs/deployment.md)**.
+Open [the teacher workspace](http://127.0.0.1:5000/) to try these workflows.
+
+1. **Build a suite.** Select **New test suite**, choose a language preset and
+   add or duplicate tests. Use **Open JSON** to edit an existing suite.
+   The JSON preview updates as you edit. **Check**
+   validates the draft on the server without saving it or running a program.
+   **Download** saves `config.json` on your computer.
+2. **Grade homework.** Choose the JSON file and one program per submission.
+   Expand a result to compare expected and actual output. **Needs review only**
+   filters out perfect scores. Export the visible rows to CSV or print them.
+3. **Run an exam.** Start a session with a suite and share the student link.
+   Students can test their code before submitting one final answer per ID.
+   Refreshing the same tab restores a draft or checks for a recorded grade.
+   Open **Recent exams** to review scores, export CSV or end an active session.
+
+The local address works only on your computer. For a class, follow the
+[deployment guide](docs/deployment.md). Student mode serves the submission
+workspace and exams. If you run a separate student server, set
+`TESTIO_STUDENT_BASE_URL` on the teacher server so exam links point to it.
+API documentation is available at `/docs`.
+
+### Bunny Trail
+
+Select the bunny on either home page or open [Bunny Trail](http://127.0.0.1:5000/play)
+on the local server. Children can play all 12 puzzles without reading, typing
+or signing in. The browser remembers which puzzles are unlocked on this device.
+The game never submits a program or records a grade.
+
+![Bunny Trail at the pond with two hops planned and a hand pointing to the next arrow](resources/bunny-trail.png)
+
+1. **Plan a path.** Tap the orange arrow, then the green triangle. Watch each
+   arrow light up as the bunny hops. Collect every carrot to earn a star.
+2. **Try a change.** Tap a planned hop to remove it or use the curved arrow
+   to undo the last one. The light bulb shows a hand pointing to the next step.
+3. **Spot a pattern.** In the last four puzzles, the purple looping arrows
+   run the same sequence twice. Ask the child to point to where the bunny will
+   land after the first pass, then after the second.
+
+Tap the map to revisit an unlocked puzzle. A keyboard also works. Use the
+arrow keys to add hops, Backspace to undo, R to toggle repeat and Enter to play.
 
 ### Docker
 
 ```bash
-export TESTIO_TEACHER_API_KEY=change-me
-docker compose up -d        # http://localhost:8000
+read -rs -p "Teacher key: " TESTIO_TEACHER_API_KEY
+export TESTIO_TEACHER_API_KEY
+docker compose up -d --build        # http://localhost:8000
 ```
 
 The image includes gcc/g++, Node.js and Ruby (`--build-arg INSTALL_JAVA=true`
@@ -113,21 +164,13 @@ container** (the provided Docker setup) and set a teacher API key. See
 
 ## How it works
 
-```
-config.json ─► ConfigParser ─► ExecutionManagerFactory ─┬─► compile (optional)
-                (validation)     (one entry per program) │
-                                                          ▼
-                              run_process (rlimits, timeout, output cap,
-                              process-group kill, clean env) per test
-                                                          ▼
-                              OutputComparator ─► MATCH / MISMATCH /
-                                                  EXECUTION_ERROR / TIMEOUT
-                                                          ▼
-                              CLI renderer · JSON/JUnit/TAP · web UI
-```
-
-Code lives in `src/testio`: `core/` is the engine (parsing, compiling,
-running, comparing), `apps/cli` and `apps/server` are the two front ends.
+The [CLI](src/testio/apps/cli) and [server](src/testio/apps/server) share
+the [grading engine](src/testio/core). `ConfigParser` checks the suite and
+`ExecutionManagerFactory` prepares each program, compiling it when needed.
+Each test runs in a separate process with time and output limits.
+`OutputComparator` checks the exit status and applies the test's matching
+rule. The CLI and web UI report the same four
+[result states](docs/configuration.md#how-a-result-is-decided).
 
 ## Contributing
 

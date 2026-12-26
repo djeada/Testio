@@ -9,11 +9,16 @@ from .data import ExecutionInputData, ExecutionOutputData
 from .process import ProcessResult, run_process
 
 
+def normalize_output(text: str) -> str:
+    """Apply the same newline rules to stdout and literal expected output."""
+    return strip_carriage_return(text).rstrip("\n")
+
+
 def to_execution_output(result: ProcessResult) -> ExecutionOutputData:
     """Normalise a raw process result into the data the comparator consumes."""
     if result.timed_out:
         return ExecutionOutputData(
-            stdout=strip_carriage_return(result.stdout.rstrip("\n")),
+            stdout=normalize_output(result.stdout),
             stderr=strip_carriage_return(result.stderr),
             timeout=True,
             returncode=result.returncode,
@@ -25,7 +30,7 @@ def to_execution_output(result: ProcessResult) -> ExecutionOutputData:
         stderr = f"{stderr}\n{note}" if stderr else note
 
     return ExecutionOutputData(
-        stdout=strip_carriage_return(result.stdout.rstrip("\n")),
+        stdout=normalize_output(result.stdout),
         stderr=stderr,
         timeout=False,
         returncode=result.returncode,
@@ -36,6 +41,14 @@ def to_execution_output(result: ProcessResult) -> ExecutionOutputData:
 def with_trailing_newline(text: str) -> str:
     """Terminate stdin like a terminal would, so line readers see every line."""
     if text and not text.endswith("\n"):
+        return text + "\n"
+    return text
+
+
+def join_input_lines(lines: list[str]) -> str:
+    """Keep the last blank line distinct from EOF when joining stdin."""
+    text = "\n".join(lines)
+    if lines and lines[-1] == "":
         return text + "\n"
     return text
 
