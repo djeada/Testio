@@ -37,6 +37,7 @@ class ExecutionManagerInputData:
     limit_address_space: bool = True
     ignore_whitespace: bool = False
     float_tolerance: float | None = None
+    weight: int = 1
 
 
 @dataclass
@@ -128,6 +129,7 @@ class ComparisonOutputData:
     output: str = ""
     error: str = ""
     result: ComparisonResult = ComparisonResult.MISMATCH
+    weight: int = 1
 
     def to_dict(self) -> Dict[str, Union[str, int]]:
         """
@@ -141,6 +143,7 @@ class ComparisonOutputData:
             "error": self.error,
             "result_name": self.result.name,
             "result": str(self.result),
+            **({"weight": self.weight} if self.weight != 1 else {}),
         }
 
 
@@ -279,6 +282,7 @@ class ExecutionManagerFactory:
                 input=as_input_lines(test_data.input),
                 output=as_lines(test_data.output),
                 timeout=test_data.timeout,
+                weight=test_data.weight,
                 use_regex=test_data.use_regex,
                 interleaved=test_data.interleaved,
                 unordered=test_data.unordered,

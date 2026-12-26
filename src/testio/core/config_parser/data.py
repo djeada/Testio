@@ -5,6 +5,8 @@ Defines Python representations of the JSON configuration files.
 from dataclasses import dataclass
 from typing import List, Union
 
+MAX_WEIGHT = 10_000
+
 
 @dataclass
 class TestData:
@@ -20,6 +22,7 @@ class TestData:
     unordered: bool = False
     ignore_whitespace: bool = False
     float_tolerance: float | None = None
+    weight: int = 1
 
 
 @dataclass

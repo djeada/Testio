@@ -64,6 +64,13 @@
           "description": "Expected standard output. Trailing newlines are ignored.",
           "examples": [["8"], "Hello, World!"]
         },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 1,
+          "description": "Points earned when this test passes. A failed test earns zero points."
+        },
         "timeout": {
           "type": "number",
           "description": "Wall-clock limit in seconds. Capped by TESTIO_MAX_TEST_TIMEOUT (default 300).",

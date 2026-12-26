@@ -43,6 +43,7 @@ class ExecutionManager:
                 input=display_input,
                 expected_output=data_output,
                 error=data.compile_error,
+                weight=data.weight,
                 result=ComparisonResult.EXECUTION_ERROR,
             )
 
@@ -77,4 +78,6 @@ class ExecutionManager:
         )
 
         comparator = OutputComparator()
-        return comparator.compare(comparison_input_data)
+        result = comparator.compare(comparison_input_data)
+        result.weight = data.weight
+        return result

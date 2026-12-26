@@ -104,3 +104,33 @@ def test_token_matching_validation(options, valid):
     }
     assert (not _schema_errors(config)) == valid
     assert (not validate_config_data(config)) == valid
+
+
+@pytest.mark.parametrize(
+    "weight,valid",
+    [
+        (1, True),
+        (2.0, True),
+        (10000, True),
+        (10001, False),
+        (0, False),
+        (-1, False),
+        (2.5, False),
+        ("2", False),
+        (True, False),
+        (None, False),
+        ([], False),
+        (10**400, False),
+    ],
+)
+def test_weight_schema_matches_parser(weight, valid):
+    suite = {
+        "command": "python3",
+        "path": "answer.py",
+        "tests": [{"input": "a", "output": "b", "weight": weight}],
+    }
+    assert (not _schema_errors(suite)) == valid
+    errors = validate_config_data(suite)
+    assert (not errors) == valid
+    if errors:
+        assert "tests[1]" in errors[0] and "weight" in errors[0]
