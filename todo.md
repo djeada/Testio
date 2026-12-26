@@ -23,7 +23,6 @@ deployment defects found in the engine, CLI and server (see the
 ## Engine
 - [ ] True interactive (prompt-by-prompt) execution for `interleaved` tests;
   input is currently supplied up front.
-- [ ] Per-test weights / partial credit.
 - [ ] Clean up compile output directories after CLI runs (they are removed at
   process exit today; server runs clean up per request).
 

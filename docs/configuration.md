@@ -11,7 +11,7 @@ the following `$schema` property to your suite.
 ## Create and check a suite
 
 Run `testio generate config.json -t python` and choose **advanced options** to
-set the comparison rule for each test. The choices are `exact`, `unordered`,
+set the comparison rule and points for each test. Choose `exact`, `unordered`,
 `regex`, `ignore-whitespace` and `numeric`. For `numeric`, enter the largest
 absolute error you will accept. Press Enter to accept zero. Use `-n` to skip
 the prompts and generate a sample suite. Noninteractive generation stops
@@ -65,6 +65,7 @@ one of `python`, `python2`, `python3`, `node`, `nodejs`, `ruby`, `perl`, `java`,
 |---|---|---|
 | `input` | required | Standard input as a list of lines (`["5", "3"]`) or a string (`"5\n3"`). Use `[]` for no input. Numbers in lists are converted to strings. |
 | `output` | required | Expected standard output, same format as `input`. |
+| `weight` | `1` | Points for a passing test. Use a whole number from 1 to 10,000. |
 | `timeout` | `5` | Positive wall-clock limit in seconds. Fractions are allowed. The maximum is `TESTIO_MAX_TEST_TIMEOUT` (default 300). |
 | `ignore_whitespace` | `false` | Compare whitespace-separated tokens in order. |
 | `float_tolerance` | `null` | Allow a finite, non-negative absolute error for each numeric token. This also ignores whitespace differences. |
@@ -79,6 +80,52 @@ line, even an empty entry at the end. Use `[""]` for one blank line and
 `["5", ""]` for a number followed by a blank line. In a string, the final
 newline terminates the current line. For example, `"5\n"` supplies one line
 and `"5\n\n"` supplies two. Standard and interleaved runs follow the same rule.
+
+## Award partial credit
+
+Give important cases more points by setting `weight` in JSON or **Points**
+in the teacher workspace. If you leave it out, each passing test earns one
+point. Use whole numbers, for example 1 and 2 for a one-to-two ratio.
+
+```json
+{
+  "command": "python3",
+  "path": "solutions/complete.py",
+  "tests": [
+    { "input": "testio", "output": "3", "weight": 3 },
+    { "input": "Ada", "output": "2" }
+  ]
+}
+```
+
+A program that counts only lowercase vowels passes the first case. It earns
+3 of 4 points (75%) and passes 1 of 2 tests (50%). Try the
+[complete and partial solutions](../examples/weighted_grading).
+
+Only a `MATCH` earns the points for a case. Mismatches, timeouts and
+execution errors earn zero, and their points stay in the total. If the
+program fails to compile, the score is zero for the entire suite.
+A failed case still makes `testio run` exit with status 1.
+
+### Read the grade
+
+- `testio run -f json` reports `earned_points`, `total_points` and `score` per
+  file and in the summary. The score is the percentage of available points
+  earned, rounded to two decimal places. The `pass_rate` field counts
+  passing tests. JUnit XML and TAP continue to report each test as pass or fail.
+- Multi-file runs and `/api/batch/execute` pool all earned and available
+  points before calculating the overall score. The CLI's `batch` command
+  reports a class average across student scores. Both CLI class reports
+  and exam statistics apply the 60% threshold to the rounded score.
+  To check for a perfect submission, compare the exact point totals or
+  test counts. For example, 20,000 of 20,001 points rounds to 100%.
+- Weighted homework and exam CSV reports include earned and available
+  points. An export spanning several exams includes the point columns
+  when any of those exams uses weights. Older results count as one point
+  per test.
+- Students see their point totals in a weighted exam. Per-test feedback
+  stays limited to the case number and outcome. Teachers can inspect the
+  full results.
 
 ## Choose a comparison rule
 
