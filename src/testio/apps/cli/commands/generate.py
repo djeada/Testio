@@ -5,8 +5,14 @@ Teachers can use this to create test configurations easily.
 
 import argparse
 import json
+import math
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from testio.core.config_parser.parsers import get_max_test_timeout, validate_config_data
+from testio.core.config_parser.templates import LANGUAGE_TEMPLATES
+from testio.core.execution.command_utils import validate_command_template
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -27,17 +33,7 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         "--template",
         "-t",
         type=str,
-        choices=[
-            "python",
-            "c",
-            "cpp",
-            "java",
-            "nodejs",
-            "ruby",
-            "go",
-            "rust",
-            "custom",
-        ],
+        choices=list(LANGUAGE_TEMPLATES),
         default="python",
         help="Language template to use (default: python)",
     )
@@ -54,57 +50,6 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         help="Path to the program to test",
     )
     parser.set_defaults(func=execute)
-
-
-# Language templates
-LANGUAGE_TEMPLATES = {
-    "python": {
-        "command": "python3",
-        "extension": ".py",
-        "description": "Python 3",
-    },
-    "c": {
-        "compile_command": "gcc {source} -o {output}",
-        "extension": ".c",
-        "description": "C (GCC)",
-    },
-    "cpp": {
-        "compile_command": "g++ {source} -o {output}",
-        "extension": ".cpp",
-        "description": "C++ (G++)",
-    },
-    "java": {
-        # Java 11+ source-file mode: works for any file name, no build step.
-        "run_command": "java",
-        "extension": ".java",
-        "description": "Java",
-    },
-    "nodejs": {
-        "run_command": "node",
-        "extension": ".js",
-        "description": "Node.js",
-    },
-    "ruby": {
-        "run_command": "ruby",
-        "extension": ".rb",
-        "description": "Ruby",
-    },
-    "go": {
-        "compile_command": "go build -o {output} {source}",
-        "extension": ".go",
-        "description": "Go",
-    },
-    "rust": {
-        "compile_command": "rustc {source} -o {output}",
-        "extension": ".rs",
-        "description": "Rust",
-    },
-    "custom": {
-        "command": "",
-        "extension": "",
-        "description": "Custom language",
-    },
-}
 
 
 def prompt(message: str, default: Optional[str] = None) -> str:
@@ -136,49 +81,59 @@ def prompt_list(message: str) -> List[str]:
     return lines
 
 
+def _prompt_matching() -> Dict[str, Any]:
+    """Choose one output policy so incompatible flags cannot be generated."""
+    modes = {
+        "exact": {},
+        "unordered": {"unordered": True},
+        "regex": {"use_regex": True},
+        "ignore-whitespace": {"ignore_whitespace": True},
+    }
+    options = ", ".join([*modes, "numeric"])
+    while True:
+        mode = prompt(f"Output matching ({options})", "exact").lower()
+        if mode in modes:
+            return modes[mode]
+        if mode == "numeric":
+            break
+        print(f"Choose one of {options}.")
+
+    print("Numeric matching ignores whitespace between tokens.")
+    while True:
+        try:
+            tolerance = float(prompt("Absolute tolerance", "0"))
+            if math.isfinite(tolerance) and tolerance >= 0:
+                return {"float_tolerance": tolerance}
+        except ValueError:
+            pass
+        print("Enter a finite tolerance of zero or more.")
+
+
+def _prompt_timeout() -> float:
+    limit = get_max_test_timeout()
+    while True:
+        try:
+            timeout = float(prompt("Timeout in seconds", str(min(10, limit))))
+            if 0 < timeout <= limit:
+                return timeout
+        except ValueError:
+            pass
+        print(f"Enter a positive timeout of at most {limit:g} seconds.")
+
+
 def create_test_case_interactive() -> Dict[str, Any]:
     """Interactively create a single test case."""
     print("\n--- New Test Case ---")
-
-    # Get input
-    print("Enter test input (one line per input, empty line to finish):")
-    inputs = []
-    while True:
-        line = input("  input> ")
-        if not line:
-            break
-        inputs.append(line)
-
-    # Get expected output
-    print("Enter expected output (one line per output, empty line to finish):")
-    outputs = []
-    while True:
-        line = input("  output> ")
-        if not line:
-            break
-        outputs.append(line)
-
-    # Get timeout
-    timeout_str = prompt("Timeout in seconds", "10")
-    try:
-        timeout = int(timeout_str)
-    except ValueError:
-        timeout = 10
-
-    # Advanced options
-    test_case = {
-        "input": inputs,
-        "output": outputs,
-        "timeout": timeout,
+    test_case: Dict[str, Any] = {
+        "input": prompt_list("Enter test input"),
+        "output": prompt_list("Enter expected output"),
+        "timeout": _prompt_timeout(),
     }
 
     if prompt_yes_no("Configure advanced options?", False):
         if prompt_yes_no("Is this an interactive (interleaved I/O) test?", False):
             test_case["interleaved"] = True
-        if prompt_yes_no("Should output order be ignored?", False):
-            test_case["unordered"] = True
-        if prompt_yes_no("Use regex matching for output?", False):
-            test_case["use_regex"] = True
+        test_case.update(_prompt_matching())
 
     return test_case
 
@@ -205,20 +160,20 @@ def generate_interactive(
         config["path"] = prompt("Path to the program to test", default_program)
 
     # Language-specific configuration
-    if template.get("command"):
-        cmd = prompt("Execution command", template["command"])
-        if cmd:
-            config["command"] = cmd
-
-    if template.get("run_command"):
-        run_cmd = prompt("Run command", template["run_command"])
-        if run_cmd:
-            config["run_command"] = run_cmd
-
-    if template.get("compile_command"):
-        compile_cmd = prompt("Compile command", template["compile_command"])
-        if compile_cmd:
-            config["compile_command"] = compile_cmd
+    for field, label in (
+        ("command", "Execution command"),
+        ("run_command", "Run command"),
+        ("compile_command", "Compile command"),
+    ):
+        if field in template:
+            while True:
+                try:
+                    config[field] = validate_command_template(
+                        prompt(label, template[field]), field
+                    )
+                    break
+                except ValueError as exc:
+                    print(exc)
 
     # Test cases
     config["tests"] = []
@@ -251,17 +206,25 @@ def generate_template(
         config["path"] = f"program{template.get('extension', '.py')}"
 
     # Language-specific configuration
-    if template.get("command"):
-        config["command"] = template["command"]
+    if "command" in template:
+        # A custom template still needs an editable, valid starter command.
+        config["command"] = (
+            template["command"] or LANGUAGE_TEMPLATES["python"]["command"]
+        )
     if template.get("run_command"):
         config["run_command"] = template["run_command"]
     if template.get("compile_command"):
         config["compile_command"] = template["compile_command"]
 
     # Sample test cases
+    limit = get_max_test_timeout()
     config["tests"] = [
-        {"input": ["sample input"], "output": ["expected output"], "timeout": 10},
-        {"input": [], "output": ["Hello World"], "timeout": 5},
+        {
+            "input": ["sample input"],
+            "output": ["expected output"],
+            "timeout": min(10, limit),
+        },
+        {"input": [], "output": ["Hello World"], "timeout": min(5, limit)},
     ]
 
     return config
@@ -299,6 +262,11 @@ def execute(args: argparse.Namespace) -> int:
             print("\nInput ended unexpectedly.")
             return 1
 
+    errors = validate_config_data(config)
+    if errors:
+        print("Cannot generate configuration: " + "; ".join(errors), file=sys.stderr)
+        return 1
+
     # Save configuration
     with open(output_path, "w") as f:
         json.dump(config, f, indent=4)
@@ -306,6 +274,6 @@ def execute(args: argparse.Namespace) -> int:
     print(f"\nConfiguration saved to: {output_path}")
     print(f"Tests defined: {len(config['tests'])}")
     print("\nYou can now run tests with:")
-    print(f"  python src/main.py cli run {output_path}")
+    print(f"  testio run {output_path}")
 
     return 0

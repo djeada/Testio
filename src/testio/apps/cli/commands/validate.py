@@ -1,17 +1,16 @@
-"""
-Validate command module - validates configuration files and test cases.
-Teachers can use this to ensure their test configurations are correct.
-"""
+"""Check test configurations without running any programs."""
 
 import argparse
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from tempfile import NamedTemporaryFile
+from typing import Any
 
 from testio.core.config_parser.parsers import (
     DEFAULT_TIMEOUT_SECONDS,
     validate_config_data,
 )
+from testio.core.execution.data import as_lines
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -35,206 +34,168 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--fix",
         action="store_true",
-        help="Attempt to fix common issues and save corrected file",
+        help="Normalize valid files in place by converting text to line arrays and adding missing timeouts",
     )
     parser.set_defaults(func=execute)
 
 
-def validate_config(config_path: Path, strict: bool = False) -> Dict[str, Any]:
-    """
-    Validate a single configuration file.
-
-    :param config_path: Path to the configuration file.
-    :param strict: Whether to perform strict validation.
-    :return: Dictionary with validation results.
-    """
+def validate_config(
+    config_path: Path, strict: bool = False, *, fix: bool = False
+) -> dict[str, Any]:
+    """Validate a file, optionally normalizing the same data that was checked."""
     result = {
         "file": str(config_path),
-        "valid": True,
+        "valid": False,
+        "fixed": False,
         "errors": [],
         "warnings": [],
         "info": [],
     }
+    errors = result["errors"]
+    warnings = result["warnings"]
+    info = result["info"]
 
-    # Check file exists
-    if not config_path.exists():
-        result["valid"] = False
-        result["errors"].append(f"File not found: {config_path}")
-        return result
-
-    # Check file extension
     if config_path.suffix.lower() != ".json":
-        result["warnings"].append("File does not have .json extension")
+        warnings.append("File does not have .json extension")
 
-    # Try to parse JSON
     try:
-        with open(config_path, "r") as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
-        result["valid"] = False
-        result["errors"].append(f"Invalid JSON: {e}")
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        errors.append(f"File not found: {config_path}")
         return result
-    except Exception as e:
-        result["valid"] = False
-        result["errors"].append(f"Error reading file: {e}")
+    except (ValueError, RecursionError) as exc:
+        errors.append(f"Invalid JSON: {exc}")
         return result
-
-    if not isinstance(data, dict):
-        result["valid"] = False
-        result["errors"].append("Config must be a JSON object")
+    except OSError as exc:
+        errors.append(f"Error reading file: {exc}")
         return result
 
-    # Structural rules are shared with the runner so the two cannot disagree.
-    result["errors"].extend(validate_config_data(data))
-    if isinstance(data.get("tests"), list) and not data["tests"]:
-        result["errors"].append("No test cases defined - add at least one test")
-    if result["errors"]:
-        result["valid"] = False
+    # Only inspect paths and individual cases after the runner's structural checks.
+    errors.extend(validate_config_data(data))
+    if errors:
+        return result
 
-    has_command = bool(data.get("command"))
-    has_run_command = bool(data.get("run_command"))
-    has_compile_command = bool(data.get("compile_command"))
-    tests = [t for t in data.get("tests") or [] if isinstance(t, dict)]
+    tests = data["tests"]
+    if not tests:
+        errors.append("No test cases defined - add at least one test")
+        return result
 
-    if strict:
-        for i, test in enumerate(tests, 1):
-            result["warnings"].extend(validate_test_case(test, i, strict)["warnings"])
-
-    # Check if path exists (as info, not error)
-    if "path" in data and data["path"]:
-        test_path = config_path.parent / data["path"]
-        if not test_path.exists():
-            result["warnings"].append(
+    target = config_path.parent / data["path"]
+    try:
+        if not target.exists():
+            warnings.append(
                 f"Target path '{data['path']}' not found relative to config file"
             )
+    except OSError as exc:
+        warnings.append(f"Could not check target path: {exc}")
 
-    # Strict mode additional checks
     if strict:
-        if has_command and has_run_command:
-            result["warnings"].append(
+        if data.get("command") and data.get("run_command"):
+            warnings.append(
                 "Both 'command' and 'run_command' specified. 'run_command' takes precedence"
             )
+        for index, test in enumerate(tests, 1):
+            warnings.extend(validate_test_case(test, index, strict)["warnings"])
 
-        for i, test in enumerate(tests, 1):
-            timeout = test.get("timeout", DEFAULT_TIMEOUT_SECONDS)
-            if not isinstance(timeout, (int, float)):
-                continue
-            if timeout > 60:
-                result["warnings"].append(
-                    f"Test {i}: Long timeout ({timeout}s) may indicate inefficient test"
-                )
-            if timeout < 1:
-                result["warnings"].append(
-                    f"Test {i}: Very short timeout may cause false negatives"
-                )
-
-    # Add info
-    result["info"].append(f"Tests defined: {len(tests)}")
-    if has_compile_command:
-        result["info"].append("Uses compilation")
+    info.append(f"Tests defined: {len(tests)}")
+    if data.get("compile_command"):
+        info.append("Uses compilation")
     if any(t.get("interleaved") for t in tests):
-        result["info"].append("Uses interleaved I/O testing")
+        info.append("Uses interleaved I/O testing")
     if any(t.get("unordered") for t in tests):
-        result["info"].append("Uses unordered output matching")
+        info.append("Uses unordered output matching")
     if any(t.get("use_regex") for t in tests):
-        result["info"].append("Uses regex matching")
+        info.append("Uses regex matching")
+    if any(t.get("ignore_whitespace") for t in tests):
+        info.append("Uses whitespace-insensitive matching")
+    if any(t.get("float_tolerance") is not None for t in tests):
+        info.append("Uses numeric matching with absolute tolerance")
 
+    if fix:
+        if _normalize_tests(tests):
+            try:
+                _save_config(config_path, data)
+            except (OSError, ValueError, RecursionError) as exc:
+                errors.append(f"Could not normalize configuration: {exc}")
+                return result
+            result["fixed"] = True
+            info.append("Normalized input, output and timeout fields in place.")
+        else:
+            info.append("Already normalized. No changes made.")
+
+    result["valid"] = True
     return result
 
 
 def validate_test_case(
-    test: Dict[str, Any], index: int, strict: bool
-) -> Dict[str, List[str]]:
-    """
-    Best-practice checks for a single, structurally valid test case.
-
-    Structural errors are reported by ``validate_config_data``; this only
-    produces warnings.
-
-    :param test: The test case dictionary.
-    :param index: Test case number for messages.
-    :param strict: Whether to perform strict validation.
-    :return: Dictionary with errors (always empty) and warnings lists.
-    """
-    result: Dict[str, List[str]] = {"errors": [], "warnings": []}
-
-    if strict and test.get("interleaved"):
-        inp = test.get("input", [])
-        out = test.get("output", [])
-        if isinstance(inp, str):
-            inp = [inp] if inp else []
-        if isinstance(out, str):
-            out = [out] if out else []
-        # For interleaved, output should generally be longer than input
-        if len(out) < len(inp):
-            result["warnings"].append(
+    test: dict[str, Any], index: int, strict: bool
+) -> dict[str, list[str]]:
+    """Return best-practice warnings for a structurally valid test case."""
+    warnings = []
+    if strict:
+        if test.get("interleaved") and len(as_lines(test["output"])) < len(
+            as_lines(test["input"])
+        ):
+            warnings.append(
                 f"Test {index}: Interleaved test has fewer outputs than inputs"
             )
+        timeout = test.get("timeout", DEFAULT_TIMEOUT_SECONDS)
+        if timeout > 60:
+            warnings.append(
+                f"Test {index}: Long timeout ({timeout}s) may indicate inefficient test"
+            )
+        if timeout < 1:
+            warnings.append(
+                f"Test {index}: Very short timeout may cause false negatives"
+            )
 
-    return result
+    return {"errors": [], "warnings": warnings}
 
 
-def fix_config(config_path: Path) -> bool:
-    """
-    Attempt to fix common issues in a configuration file.
-
-    :param config_path: Path to the configuration file.
-    :return: True if fixes were made, False otherwise.
-    """
-    try:
-        with open(config_path, "r") as f:
-            data = json.load(f)
-    except Exception:
-        return False
-
+def _normalize_tests(tests: list[dict[str, Any]]) -> bool:
+    """Match execution's handling of empty strings, whitespace and blank lines."""
     modified = False
-
-    # Normalize input/output to lists
-    if not isinstance(data, dict) or not isinstance(data.get("tests"), list):
-        return False
-    tests = [t for t in data["tests"] if isinstance(t, dict)]
-
     for test in tests:
-        if "input" in test and isinstance(test["input"], str):
-            if test["input"]:
-                test["input"] = [test["input"]]
-            else:
-                test["input"] = []
-            modified = True
-        if "output" in test and isinstance(test["output"], str):
-            if test["output"]:
-                test["output"] = [test["output"]]
-            else:
-                test["output"] = []
-            modified = True
-
-    # Add default timeout if missing
-    for test in tests:
+        for field in ("input", "output"):
+            if isinstance(test[field], str):
+                test[field] = as_lines(test[field])
+                modified = True
         if "timeout" not in test:
             test["timeout"] = DEFAULT_TIMEOUT_SECONDS
             modified = True
-
-    if modified:
-        with open(config_path, "w") as f:
-            json.dump(data, f, indent=4)
-
     return modified
 
 
-def execute(args: argparse.Namespace) -> int:
-    """
-    Execute the validate command.
+def _save_config(config_path: Path, data: dict[str, Any]) -> None:
+    """Replace the target only once the entire normalized file is on disk."""
+    target = config_path.resolve(strict=True)
+    mode = target.stat().st_mode & 0o777
+    temporary = NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=target.parent, delete=False
+    )
+    staged = Path(temporary.name)
+    try:
+        with temporary:
+            json.dump(data, temporary, indent=4, allow_nan=False)
+            temporary.write("\n")
+        staged.chmod(mode)
+        staged.replace(target)
+    finally:
+        staged.unlink(missing_ok=True)
 
-    :param args: Parsed command line arguments.
-    :return: Exit code (0 for success, non-zero for failure).
-    """
+
+def fix_config(config_path: Path) -> bool:
+    """Normalize a valid configuration and return whether the file changed."""
+    return validate_config(config_path, fix=True)["fixed"]
+
+
+def execute(args: argparse.Namespace) -> int:
+    """Validate each requested file, reporting all failures before exiting."""
     all_valid = True
 
     for config_file in args.config_files:
-        config_path = Path(config_file)
-        result = validate_config(config_path, args.strict)
+        result = validate_config(Path(config_file), args.strict, fix=args.fix)
 
-        # Print results
         print(f"\n{'='*60}")
         print(f"Validating: {result['file']}")
         print(f"{'='*60}")
@@ -245,30 +206,16 @@ def execute(args: argparse.Namespace) -> int:
             print("✗ Configuration has errors")
             all_valid = False
 
-        # Print errors
         for error in result["errors"]:
             print(f"  ERROR: {error}")
-
-        # Print warnings
         for warning in result["warnings"]:
             print(f"  WARNING: {warning}")
-
-        # Print info
         for info in result["info"]:
             print(f"  INFO: {info}")
-
-        # Attempt fixes if requested
-        if args.fix and result["errors"]:
-            print("\nAttempting to fix issues...")
-            if fix_config(config_path):
-                print("  Some issues were fixed. Please re-validate.")
-            else:
-                print("  Could not automatically fix issues.")
 
     print(f"\n{'='*60}")
     if all_valid:
         print("All configurations are valid!")
         return 0
-    else:
-        print("Some configurations have errors.")
-        return 1
+    print("Some configurations have errors.")
+    return 1

@@ -7,6 +7,7 @@ import argparse
 import csv
 import html as html_lib
 import json
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -304,6 +305,10 @@ def execute(args: argparse.Namespace) -> int:
         test_suite_config = parser.parse_from_path(config_path)
     except Exception as e:
         print(f"Error: Failed to parse config file: {e}")
+        return 1
+
+    if not test_suite_config.tests:
+        print(f"Error: '{config_path}' defines no tests.", file=sys.stderr)
         return 1
 
     # Collect submissions
