@@ -1,0 +1,8 @@
+{
+  "command": "python3",
+  "path": "solutions/complete.py",
+  "tests": [
+    { "input": "testio", "output": "3", "weight": 3 },
+    { "input": "Ada", "output": "2" }
+  ]
+}

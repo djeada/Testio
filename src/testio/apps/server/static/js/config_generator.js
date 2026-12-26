@@ -1,5 +1,6 @@
 const form = document.querySelector('#config-form');
 const cases = document.querySelector('#test-cases-container');
+const pointTotal = document.querySelector('#point-total');
 const preview = document.querySelector('#json-preview');
 const language = document.querySelector('#language');
 const path = document.querySelector('#path');
@@ -47,12 +48,14 @@ function readTest(card) {
     card.querySelector('.hint').textContent = hints[mode];
     const timeout = field(card, 'timeout');
     timeout.setCustomValidity(timeout.valueAsNumber <= 0 ? 'Use a positive timeout.' : '');
+    const weight = field(card, 'weight').valueAsNumber;
 
     const test = {
         input: lines(field(card, 'input')),
         output: lines(field(card, 'output')),
         timeout: timeout.valueAsNumber,
     };
+    if (weight !== 1) test.weight = weight;
     if (numeric) test.float_tolerance = tolerance.valueAsNumber;
     else if (mode !== 'exact') test[mode] = true;
     if (field(card, 'interleaved').checked) test.interleaved = true;
@@ -65,6 +68,11 @@ function update() {
     if (compile.value.trim()) config.compile_command = compile.value.trim();
     run.setCustomValidity(config.run_command || config.compile_command ? '' : 'Enter a run or compile command.');
     config.tests = Array.from(cases.children, readTest);
+    const total = config.tests.reduce((sum, test) => sum + (test.weight ?? 1), 0);
+    const label = cases.querySelector('[name="weight"]:invalid')
+        ? 'Check the points for each test.'
+        : total + (total === 1 ? ' point' : ' points') + ' available';
+    if (pointTotal.textContent !== label) pointTotal.textContent = label;
     preview.textContent = JSON.stringify(config, null, 2);
     openError.textContent = '';
     status.textContent = 'Check validates this draft on the server without running or saving it.';
@@ -132,6 +140,7 @@ function loadCard(test) {
         originals.set(control, {raw: test[name], display: control.value});
     }
     field(card, 'timeout').value = test.timeout;
+    field(card, 'weight').value = test.weight ?? 1;
     field(card, 'interleaved').checked = test.interleaved;
     if (test.float_tolerance != null) {
         field(card, 'match').value = 'float_tolerance';

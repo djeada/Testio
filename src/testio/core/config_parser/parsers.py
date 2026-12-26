@@ -67,7 +67,7 @@ from typing import Any, List, Union
 from testio.core.execution.command_utils import split_command, validate_command_template
 from testio.core.execution.data import as_lines
 
-from .data import TestData, TestSuiteConfig
+from .data import MAX_WEIGHT, TestData, TestSuiteConfig
 
 DEFAULT_TIMEOUT_SECONDS = 5
 
@@ -98,6 +98,7 @@ class CONFIG_SCHEMA:
     TEST_INPUT: str = "input"
     TEST_OUTPUT: str = "output"
     TIMEOUT: str = "timeout"
+    WEIGHT: str = "weight"
     USE_REGEX: str = "use_regex"
     INTERLEAVED: str = "interleaved"
     UNORDERED: str = "unordered"
@@ -211,6 +212,17 @@ def validate_config_data(data: Any) -> List[str]:
                 errors.append(
                     f"{where}: '{field_name}' must be a string or a list of strings or finite numbers"
                 )
+        weight = test.get(CONFIG_SCHEMA.WEIGHT, 1)
+        # JSON Schema considers 2 and 2.0 the same integer. Reject booleans,
+        # numeric strings and fractions before converting to an integer.
+        if not (
+            _is_finite_number(weight)
+            and 1 <= weight <= MAX_WEIGHT
+            and weight == int(weight)
+        ):
+            errors.append(
+                f"{where}: 'weight' must be an integer from 1 to {MAX_WEIGHT}"
+            )
         timeout = test.get(CONFIG_SCHEMA.TIMEOUT, DEFAULT_TIMEOUT_SECONDS)
         if not _is_finite_number(timeout) or timeout <= 0:
             errors.append(f"{where}: 'timeout' must be a positive number of seconds")
@@ -276,6 +288,7 @@ class ConfigParser:
                 input=_normalise_text_block(test[CONFIG_SCHEMA.TEST_INPUT]),
                 output=_normalise_text_block(test[CONFIG_SCHEMA.TEST_OUTPUT]),
                 timeout=test.get(CONFIG_SCHEMA.TIMEOUT, DEFAULT_TIMEOUT_SECONDS),
+                weight=int(test.get(CONFIG_SCHEMA.WEIGHT, 1)),
                 use_regex=test.get(CONFIG_SCHEMA.USE_REGEX, False),
                 interleaved=test.get(CONFIG_SCHEMA.INTERLEAVED, False),
                 unordered=test.get(CONFIG_SCHEMA.UNORDERED, False),

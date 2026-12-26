@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from testio.apps.cli.output_paths import check_output_paths
+from testio.apps.cli.result_renderer import point_label
 from testio.core.config_parser.parsers import (
     DEFAULT_TIMEOUT_SECONDS,
     validate_config_data,
@@ -118,6 +119,13 @@ def _markdown_block(text: str) -> str:
     return f"{fence}\n{text}\n{fence}"
 
 
+def _case_title(index: int, test: Dict[str, Any], weighted: bool) -> str:
+    title = f"Test Case {index}"
+    if weighted:
+        title += f" ({point_label(int(test.get('weight', 1)))})"
+    return title
+
+
 def generate_markdown(
     config: Dict[str, Any],
     config_path: Path,
@@ -164,8 +172,12 @@ def generate_markdown(
     lines.append("")
 
     tests = config.get("tests", [])
+    total_points = sum(int(t.get("weight", 1)) for t in tests)
+    weighted = total_points != len(tests)
+    if weighted:
+        lines.extend([f"**Total points:** {total_points}", ""])
     for i, test in enumerate(tests, 1):
-        lines.append(f"### Test Case {i}")
+        lines.append(f"### {_case_title(i, test, weighted)}")
         lines.append("")
 
         # Timeout
@@ -222,6 +234,8 @@ def generate_html(
     """
     doc_title = title or config_path.stem.replace("_", " ").title()
     tests = config.get("tests", [])
+    total_points = sum(int(t.get("weight", 1)) for t in tests)
+    weighted = total_points != len(tests)
 
     test_cases_html = []
     for i, test in enumerate(tests, 1):
@@ -258,7 +272,7 @@ def generate_html(
 
         test_cases_html.append(f"""
         <div class="test-case">
-            <h3>Test Case {i} {flags_html}</h3>
+            <h3>{_case_title(i, test, weighted)} {flags_html}</h3>
             <p><strong>Timeout:</strong> {timeout} seconds</p>
             {input_html}
             {output_html}
@@ -343,6 +357,7 @@ def generate_html(
         {'<strong>Run command:</strong> <code>' + html_lib.escape(str(config['run_command'])) + '</code><br>' if config.get('run_command') else ''}
         {'<strong>Compile:</strong> <code>' + html_lib.escape(str(config['compile_command'])) + '</code><br>' if config.get('compile_command') else ''}
         <strong>Total test cases:</strong> {len(tests)}
+        {f'<br><strong>Total points:</strong> {total_points}' if weighted else ''}
     </div>
     
     <h2>Test Cases</h2>

@@ -70,7 +70,7 @@ async def homework_submission(
                 "total_tests": run.total_tests,
                 "passed_tests": run.passed_tests,
                 "failed_tests": run.total_tests - run.passed_tests,
-                "score": run.score,
+                **run.grade.to_dict(),
                 "test_results": run.test_results,
             }
         )

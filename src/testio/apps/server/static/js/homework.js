@@ -1,3 +1,5 @@
+import { hasWeights, pointsSummary, testPoints } from './points.js';
+
 const byId = id => document.getElementById(id);
 const config = byId('config-file');
 const programs = byId('student-files');
@@ -146,13 +148,15 @@ function studentRow(student) {
     const row = document.createElement('details');
     row.innerHTML = `<summary>
         <strong><bdi>${escapeHtml(student.student_name)}</bdi></strong>
-        <span class="muted">${escapeHtml(student.passed_tests)} / ${escapeHtml(student.total_tests)} passed</span>
+        <span class="muted">${escapeHtml(student.passed_tests)} / ${escapeHtml(student.total_tests)} passed${pointsSummary(student)}</span>
         <strong class="${passedAll(student) ? 'passed' : 'review'}">${escapeHtml(student.score)}%</strong>
     </summary>`;
 
     // Avoid rendering potentially large program outputs until a row is expanded.
     row.addEventListener('toggle', () => {
-        row.insertAdjacentHTML('beforeend', student.test_results.map(testDetails).join(''));
+        const weighted = hasWeights(student);
+        const details = student.test_results.map((test, i) => testDetails(test, i, weighted));
+        row.insertAdjacentHTML('beforeend', details.join(''));
     }, { once: true });
     return row;
 }
@@ -164,7 +168,7 @@ const statuses = new Map([
     ['EXECUTION_ERROR', 'Execution error'],
 ]);
 
-function testDetails(test, index) {
+function testDetails(test, index, weighted) {
     const result = test.result_name || String(test.result).split('.').pop();
     const fields = [['Input', test.input], ['Expected', test.expected_output], ['Actual', test.output]];
     if (test.error) fields.push(['Standard error', test.error]);
@@ -174,7 +178,7 @@ function testDetails(test, index) {
     </div>`);
     return `<article class="test-case">
         <h3>Test ${index + 1} <span class="${result === 'MATCH' ? 'passed' : 'review'}">
-            ${statuses.get(result) || 'Unknown result'}
+            ${statuses.get(result) || 'Unknown result'}${weighted ? testPoints(test, result === 'MATCH') : ''}
         </span></h3>
         <dl>${values.join('')}</dl>
     </article>`;
@@ -188,9 +192,13 @@ function csvCell(value) {
 
 exportCsv.addEventListener('click', () => {
     const rows = [['Program', 'Passed tests', 'Failed tests', 'Total tests', 'Score (%)']];
+    const weighted = grades.some(hasWeights);
+    if (weighted) rows[0].push('Earned points', 'Total points');
     for (const student of visibleGrades()) {
-        rows.push([student.student_name, student.passed_tests, student.failed_tests,
-            student.total_tests, student.score]);
+        const row = [student.student_name, student.passed_tests, student.failed_tests,
+            student.total_tests, student.score];
+        if (weighted) row.push(student.earned_points, student.total_points);
+        rows.push(row);
     }
     const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
     const link = document.createElement('a');

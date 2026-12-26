@@ -1,4 +1,5 @@
 // Student Exam Page JavaScript
+import { pointsSummary } from './points.js';
 
 const studentIdInput = document.getElementById('student-id-input');
 const codeEditor = document.getElementById('code-editor');
@@ -274,7 +275,7 @@ function displayTestResults(result) {
     const value = document.createElement('span');
     value.className = 'score-value';
     value.textContent = result.score + '%';
-    score.append(value, result.passed_tests + ' / ' + result.total_tests + ' tests passed');
+    score.append(value, result.passed_tests + ' / ' + result.total_tests + ' tests passed' + pointsSummary(result));
     testResultsContainer.replaceChildren(score);
 
     if (result.compile_error) {

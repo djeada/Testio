@@ -33,6 +33,9 @@
 .builder .check { display: flex; gap: 8px; align-items: center; margin-top: 14px; cursor: pointer; }
 .check input { width: 17px; height: 17px; accent-color: var(--brand-fill); }
 .case-actions { margin: 24px 0 12px; }
+#point-total { margin-top: 4px; }
+#points-help { margin-bottom: 12px; }
+.test-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #test-count { margin-left: 4px; background: var(--tint); color: var(--brand); font-size: 14px; padding: 2px 8px; border-radius: 6px; }
 .test-case + .test-case { margin-top: 16px; }
 .test-case button, .preview .toolbar button { min-height: 34px; padding: 7px 10px; font-size: 13px; }

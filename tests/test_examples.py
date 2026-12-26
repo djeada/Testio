@@ -32,6 +32,7 @@ CASES = [
     ("ruby_hello_world/config.json", 0, "ruby"),
     ("single_input/config.json", 0, None),
     ("timeout_exceeded/config.json", 1, None),
+    ("weighted_grading/config.json", 0, None),
 ]
 
 
@@ -52,3 +53,11 @@ def test_example(config, expected_exit, toolchain):
         assert main(["run", config_path.name, "-q"]) == expected_exit
     finally:
         os.chdir(cwd)
+
+
+def test_weighted_example_partial_solution(capsys):
+    directory = EXAMPLES / "weighted_grading"
+    program = directory / "solutions" / "lowercase_only.py"
+    assert main(["student", "test", str(program), str(directory / "config.json")]) == 1
+    output = capsys.readouterr().out
+    assert "Points: 3/4" in output and "Score: 75.00%" in output

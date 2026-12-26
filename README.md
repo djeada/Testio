@@ -15,6 +15,7 @@ or gate a CI pipeline on the observable behaviour of a command-line program.
 - **Run interpreted or compiled programs** in Python, C, C++, Java, JavaScript, Ruby, Go, Rust and more.
 - **Choose how each test compares output.** Require exact text, ignore whitespace, allow a numeric tolerance, match a regular expression or accept lines in any order.
 - **Catch failures in CI.** A passing test requires both a clean exit and matching output. Crashes, timeouts, excess output and build errors fail the run. Export JSON, JUnit XML or TAP reports.
+- **Award partial credit.** Give each test a point value and see the grade alongside the number of passing tests. Try the [weighted grading example](examples/weighted_grading).
 - **Grade a class.** Create assignments, print problem sheets, let students check their work and review homework or exam results.
 - **Introduce programming before reading.** Children plan hops, fix mistakes and discover loops in [Bunny Trail](#bunny-trail).
 
@@ -104,7 +105,8 @@ testio-server --mode teacher --host 127.0.0.1 --port 5000
 Open [the teacher workspace](http://127.0.0.1:5000/) to try these workflows.
 
 1. **Build a suite.** Select **New test suite**, choose a language preset and
-   add or duplicate tests. Use **Open JSON** to edit an existing suite.
+   add or duplicate tests. Set **Points** to give a case more weight.
+   Use **Open JSON** to edit an existing suite.
    The JSON preview updates as you edit. **Check**
    validates the draft on the server without saving it or running a program.
    **Download** saves `config.json` on your computer.

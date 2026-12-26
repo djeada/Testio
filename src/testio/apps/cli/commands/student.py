@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from testio.apps.cli.result_renderer import point_label, score_text
 from testio.core.config_parser.parsers import ConfigNotParsable, ConfigParser
 from testio.core.execution.data import (
     ComparisonResult,
@@ -18,6 +19,7 @@ from testio.core.execution.data import (
     as_input_lines,
 )
 from testio.core.execution.manager import ExecutionManager
+from testio.core.execution.result_utils import Grade
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -286,16 +288,16 @@ def run_tests(
 
     total_tests = len(results)
     passed_tests = len([r for r in results if r.result == ComparisonResult.MATCH])
-    score = (passed_tests / total_tests * 100) if total_tests > 0 else 0
 
     return {
         "total_tests": total_tests,
         "passed_tests": passed_tests,
         "failed_tests": total_tests - passed_tests,
-        "score": round(score, 2),
+        **Grade.from_results(results).to_dict(),
         "test_results": [
             {
                 "index": i + 1,
+                "weight": r.weight,
                 "passed": r.result == ComparisonResult.MATCH,
                 "result_type": str(r.result),
                 "input": r.input,
@@ -352,12 +354,17 @@ def execute_test(args: argparse.Namespace) -> int:
     # Display results
     print()
     print("-" * 50)
-    print(f"Score: {results['score']:.1f}%")
+    weighted = results["total_points"] != results["total_tests"]
+    print(f"Score: {score_text(results['score'], weighted)}")
+    if weighted:
+        print(f"Points: {results['earned_points']}/{results['total_points']}")
     print(f"Passed: {results['passed_tests']}/{results['total_tests']}")
     print("-" * 50)
 
     for test in results["test_results"]:
         status = "✓ PASS" if test["passed"] else "✗ FAIL"
+        if weighted:
+            status += f" ({point_label(test['weight'], test['passed'])})"
         print(f"\nTest {test['index']}: {status}")
 
         if args.verbose or not test["passed"]:
@@ -445,13 +452,18 @@ def execute_practice(args: argparse.Namespace) -> int:
     print("=" * 50)
     print(f"Problem: {config_path.stem}")
     print(f"Test cases: {len(suite.tests)}")
+    total_points = sum(test.weight for test in suite.tests)
+    weighted = total_points != len(suite.tests)
+    if weighted:
+        print(f"Total points: {total_points}")
     print()
 
     # Show test case information
     print("Available test cases:")
     for i, test in enumerate(suite.tests, 1):
+        points = f", {point_label(test.weight)}" if weighted else ""
         print(
-            f"  Test {i}: {len(as_input_lines(test.input))} input(s), {test.timeout}s timeout"
+            f"  Test {i}: {len(as_input_lines(test.input))} input(s), {test.timeout}s timeout{points}"
         )
 
     print()

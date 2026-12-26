@@ -31,6 +31,8 @@ class ExerciseSubmissionResponse(BaseModel):
     total_tests: int
     passed_tests: int
     score: float
+    earned_points: int
+    total_points: int
     test_results: List[Dict[str, Any]]
     submitted_at: str
 
@@ -87,7 +89,7 @@ async def submit_exercise(
         student_name=student_name,
         total_tests=run.total_tests,
         passed_tests=run.passed_tests,
-        score=run.score,
+        **run.grade.to_dict(),
         test_results=run.test_results,
         submitted_at=datetime.now().isoformat(),
     )

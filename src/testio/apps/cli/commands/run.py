@@ -25,6 +25,7 @@ from testio.core.execution.data import (
     ExecutionManagerInputData,
 )
 from testio.core.execution.manager import ExecutionManager
+from testio.core.execution.result_utils import Grade
 
 
 def process_file(
@@ -91,6 +92,12 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         ),
     )
     parser.set_defaults(func=execute)
+
+
+def _print_grade(grade: Grade) -> None:
+    print(
+        f"Score:        {grade.earned_points}/{grade.total_points} points ({grade.score:.2f}%)"
+    )
 
 
 def execute(args: argparse.Namespace) -> int:
@@ -161,6 +168,8 @@ def execute(args: argparse.Namespace) -> int:
     for path, results, test_count, passed_count, passed_ratio in file_results:
         total_tests += test_count
         total_passed += passed_count
+        grade = Grade.from_results(results)
+        weighted = grade.total_points != test_count
 
         # Console per-file output (skipped for machine-readable formats)
         if fmt == "console" and not args.quiet:
@@ -168,8 +177,10 @@ def execute(args: argparse.Namespace) -> int:
             print(f"Tests for: {path}")
             print(f"{'='*60}")
             print(f"Results: {passed_count}/{test_count} ({passed_ratio:.2f}%)")
+            if weighted:
+                _print_grade(grade)
             for i, result in enumerate(results):
-                renderer.render(result, i + 1)
+                renderer.render(result, i + 1, show_points=weighted)
 
         all_results.append(
             {
@@ -177,11 +188,16 @@ def execute(args: argparse.Namespace) -> int:
                 "total_tests": test_count,
                 "passed_tests": passed_count,
                 "pass_rate": passed_ratio,
+                **grade.to_dict(),
                 "tests": [result.to_dict() for result in results],
             }
         )
 
     overall_ratio = (total_passed / total_tests * 100) if total_tests > 0 else 0
+    overall_grade = Grade(
+        earned_points=sum(r["earned_points"] for r in all_results),
+        total_points=sum(r["total_points"] for r in all_results),
+    )
     summary = {
         "config_file": str(config_path),
         "files_tested": total_files,
@@ -189,6 +205,7 @@ def execute(args: argparse.Namespace) -> int:
         "passed": total_passed,
         "failed": total_tests - total_passed,
         "pass_rate": overall_ratio,
+        **overall_grade.to_dict(),
     }
 
     if fmt == "console":
@@ -201,6 +218,8 @@ def execute(args: argparse.Namespace) -> int:
         print(f"Passed:       {total_passed}")
         print(f"Failed:       {total_tests - total_passed}")
         print(f"Pass rate:    {overall_ratio:.2f}%")
+        if overall_grade.total_points != total_tests:
+            _print_grade(overall_grade)
 
         # --report (or -o in console mode) saves JSON alongside console output
         if args.report or args.output:

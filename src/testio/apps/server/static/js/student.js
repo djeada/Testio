@@ -1,3 +1,5 @@
+import { pointsSummary, testPoints } from './points.js';
+
 // Initialize CodeMirror editor
 let codeEditor;
 let useCodeMirror = false;
@@ -188,14 +190,16 @@ function displayTestResults(results) {
     const totalTests = Number(results.total_tests) || 0;
     const passedTests = Number(results.total_passed_tests) || 0;
     const failedTests = totalTests - passedTests;
-    const score = totalTests > 0 ? Math.round((passedTests / totalTests) * 100) : 0;
+    // The original, unweighted practice response only includes test counts.
+    const score = results.score ?? (totalTests > 0 ? Math.round((passedTests / totalTests) * 100) : 0);
+    const points = pointsSummary(results);
 
     let html = `
         <div class="test-summary">
-            <h3 style="margin-top: 0;">Test Results Summary</h3>
+            <h3 style="margin-top: 0;">Test Results Summary${points}</h3>
             <div class="summary-stats">
                 <div class="stat-item">
-                    <span class="stat-value">${score}%</span>
+                    <span class="stat-value">${Number(score)}%</span>
                     <span class="stat-label">Score</span>
                 </div>
                 <div class="stat-item">
@@ -225,7 +229,7 @@ function displayTestResults(results) {
                         <div class="test-result ${statusClass}">
                             <div class="test-header">
                                 <span class="test-status">${statusIcon}</span>
-                                <span>Test ${testIndex + 1}: ${statusText}</span>
+                                <span>Test ${testIndex + 1}: ${statusText}${points ? testPoints(test, isPassed) : ''}</span>
                             </div>
                             <div class="test-details">
                                 <div><strong>Expected Output:</strong></div>
