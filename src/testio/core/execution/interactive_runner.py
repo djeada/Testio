@@ -9,7 +9,7 @@ collects stdout/stderr after the process finishes or times out.
 from .command_utils import split_command
 from .data import ExecutionOutputData
 from .process import run_process
-from .runner import to_execution_output, with_trailing_newline
+from .runner import join_input_lines, to_execution_output, with_trailing_newline
 
 
 class InteractiveRunner:
@@ -42,7 +42,7 @@ class InteractiveRunner:
         try:
             result = run_process(
                 split_command(command),
-                input_text=with_trailing_newline("\n".join(inputs)),
+                input_text=with_trailing_newline(join_input_lines(inputs)),
                 timeout=timeout,
                 cwd=cwd or None,
                 limit_address_space=limit_address_space,

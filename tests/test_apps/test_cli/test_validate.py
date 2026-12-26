@@ -82,7 +82,7 @@ def test_fix_preserves_execution_data_metadata_and_permissions(tmp_path, capsys)
     assert S_IMODE(config.stat().st_mode) == 0o640
     assert inputs() == before
     suite["tests"][0].update(
-        input=[" a ", "", "b", ""], output=[], timeout=DEFAULT_TIMEOUT_SECONDS
+        input=[" a ", "", "b"], output=[], timeout=DEFAULT_TIMEOUT_SECONDS
     )
     suite["tests"][1]["output"] = ["value\t3.0"]
     assert json.loads(config.read_text()) == suite
@@ -98,6 +98,22 @@ def test_fix_processes_remaining_files_after_error(tmp_path, capsys):
     assert "Invalid JSON" in capsys.readouterr().out
     assert bad.read_bytes() == b"\xff"
     assert json.loads(good.read_text())["tests"][0]["input"] == []
+
+
+def test_fix_retains_blank_input_lines_and_regex_terminators(tmp_path):
+    config = tmp_path / "config.json"
+    _write(
+        config,
+        tests=[
+            {"input": "\n", "output": "a\n", "use_regex": True},
+            {"input": "a\n\n", "output": []},
+        ],
+    )
+    assert fix_config(config)
+    first, second = json.loads(config.read_text())["tests"]
+    assert first["input"] == [""]
+    assert first["output"] == ["a", ""]
+    assert second["input"] == ["a", ""]
 
 
 def test_fix_keeps_symlink_and_skips_an_already_normalized_file(tmp_path, capsys):

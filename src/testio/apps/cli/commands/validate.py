@@ -10,7 +10,7 @@ from testio.core.config_parser.parsers import (
     DEFAULT_TIMEOUT_SECONDS,
     validate_config_data,
 )
-from testio.core.execution.data import as_lines
+from testio.core.execution.data import as_input_lines, as_lines
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -134,7 +134,7 @@ def validate_test_case(
     warnings = []
     if strict:
         if test.get("interleaved") and len(as_lines(test["output"])) < len(
-            as_lines(test["input"])
+            as_input_lines(test["input"])
         ):
             warnings.append(
                 f"Test {index}: Interleaved test has fewer outputs than inputs"
@@ -156,9 +156,9 @@ def _normalize_tests(tests: list[dict[str, Any]]) -> bool:
     """Match execution's handling of empty strings, whitespace and blank lines."""
     modified = False
     for test in tests:
-        for field in ("input", "output"):
+        for field, convert in (("input", as_input_lines), ("output", as_lines)):
             if isinstance(test[field], str):
-                test[field] = as_lines(test[field])
+                test[field] = convert(test[field])
                 modified = True
         if "timeout" not in test:
             test["timeout"] = DEFAULT_TIMEOUT_SECONDS

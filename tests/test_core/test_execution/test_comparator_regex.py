@@ -185,3 +185,14 @@ def test_compare_regex_complex_log_pattern():
 
     result = comparator.compare(comparison_input_data)
     assert result.result == ComparisonResult.MATCH
+
+
+def test_legacy_invalid_regexes_are_mismatches():
+    """Previously saved execution data may predate regex validation."""
+    for pattern in ("a{99999999999999999999999}", "(" * 1000 + "x" + ")" * 1000):
+        data = ComparisonInputData(
+            expected_output=pattern,
+            execution_output=ExecutionOutputData(stdout="y"),
+            use_regex=True,
+        )
+        assert OutputComparator().compare(data).result == ComparisonResult.MISMATCH

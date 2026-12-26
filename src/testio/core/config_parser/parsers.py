@@ -132,8 +132,7 @@ def _is_text_block(value: Any) -> bool:
     if isinstance(value, str):
         return True
     return isinstance(value, list) and all(
-        isinstance(item, (str, int, float)) and not isinstance(item, bool)
-        for item in value
+        isinstance(item, str) or _is_finite_number(item) for item in value
     )
 
 
@@ -210,7 +209,7 @@ def validate_config_data(data: Any) -> List[str]:
                 errors.append(f"{where}: '{field_name}' is required")
             elif not _is_text_block(test[field_name]):
                 errors.append(
-                    f"{where}: '{field_name}' must be a string or a list of strings"
+                    f"{where}: '{field_name}' must be a string or a list of strings or finite numbers"
                 )
         timeout = test.get(CONFIG_SCHEMA.TIMEOUT, DEFAULT_TIMEOUT_SECONDS)
         if not _is_finite_number(timeout) or timeout <= 0:

@@ -65,6 +65,18 @@ def test_non_finite_tolerance_is_rejected(value):
         )
 
 
+@pytest.mark.parametrize("tolerance", [float("inf"), float("nan"), -1, True])
+def test_invalid_prepared_tolerance_cannot_pass_or_crash(tolerance):
+    result = OutputComparator().compare(
+        ComparisonInputData(
+            expected_output="1",
+            execution_output=ExecutionOutputData(stdout="2"),
+            float_tolerance=tolerance,
+        )
+    )
+    assert result.result == ComparisonResult.MISMATCH
+
+
 def test_matching_modes_survive_execution_and_are_opt_in(tmp_path):
     program = tmp_path / "p.py"
     program.write_text('print("value:   1.0")\n')

@@ -12,10 +12,11 @@ from .data import (
     ComparisonResult,
     ExecutionInputData,
     ExecutionManagerInputData,
+    as_input_lines,
     as_lines,
 )
 from .interactive_runner import InteractiveRunner
-from .runner import Runner
+from .runner import Runner, join_input_lines, normalize_output
 
 
 class ExecutionManager:
@@ -31,13 +32,11 @@ class ExecutionManager:
         :param data: The data to use.
         :return: The result of the comparison.
         """
-        inputs = as_lines(data.input)
+        inputs = as_input_lines(data.input)
         data_output = "\n".join(as_lines(data.output))
-        if not data.use_regex:
-            # Actual stdout has its trailing newlines stripped; mirror that so a
-            # trailing newline in the expected output does not cause a mismatch.
-            data_output = data_output.rstrip("\n")
-        display_input = "\n".join(inputs)
+        if not data.use_regex or data.unordered:
+            data_output = normalize_output(data_output)
+        display_input = join_input_lines(inputs)
 
         if data.compile_error:
             return ComparisonOutputData(

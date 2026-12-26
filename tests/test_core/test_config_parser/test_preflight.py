@@ -44,3 +44,12 @@ def test_regex_uses_the_whole_output_and_respects_unordered_precedence():
     for pattern in ("[", ["a", "("], "a{99999999999999999999999}"):
         errors = _errors(command="python3", output=pattern, use_regex=True)
         assert any("tests[1]" in e and "regular expression" in e for e in errors)
+
+
+def test_reject_non_finite_numbers_in_line_arrays():
+    case = {"input": [float("inf")], "output": [float("nan")]}
+    errors = validate_config_data(
+        {"path": "p.py", "command": "python3", "tests": [case]}
+    )
+    for field in ("input", "output"):
+        assert any(field in e and "finite" in e for e in errors)

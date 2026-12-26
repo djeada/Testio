@@ -64,7 +64,7 @@ class OutputComparator:
         if data.use_regex:
             try:
                 return re.fullmatch(expected, actual) is not None
-            except re.error:
+            except (re.error, OverflowError, RecursionError, ValueError):
                 return False
         if data.float_tolerance is not None:
             return self._compare_numeric(expected, actual, data.float_tolerance)
@@ -82,7 +82,12 @@ class OutputComparator:
         # Use decimal arithmetic so 1.1 - 1.0 is within 0.1. Rounding away
         # from zero at the limit's precision also keeps a difference just
         # above the limit from rounding down to a passing result.
-        limit = Decimal(str(tolerance))
+        # The comparator is also used directly with previously prepared cases.
+        if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
+            return False
+        limit = Decimal(tolerance if isinstance(tolerance, int) else str(tolerance))
+        if not limit.is_finite() or limit < 0:
+            return False
         with localcontext() as context:
             context.prec = len(limit.as_tuple().digits)
             context.rounding = ROUND_UP
