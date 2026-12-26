@@ -22,6 +22,7 @@ from testio.apps.server.database.exam_sessions import (
     ExamSessionsTable,
 )
 from testio.apps.server.execution import SubmissionRun, run_submission
+from testio.apps.server.settings import student_exam_url
 from testio.apps.server.uploads import parse_config_or_400
 from testio.apps.server.validation import (
     MAX_CODE_CHARS,
@@ -33,6 +34,7 @@ from testio.core.config_parser.parsers import ConfigNotParsable, ConfigParser
 from testio.core.execution.queue import ExecutionPriority
 
 exam_session_router = APIRouter()
+student_exam_api_router = APIRouter()
 
 
 class CreateSessionRequest(BaseModel):
@@ -179,7 +181,7 @@ async def create_exam_session(
         if not success:
             raise HTTPException(status_code=500, detail="Failed to create session")
 
-        session_url = f"/student/{session_id}"
+        session_url = student_exam_url(session_id)
         return CreateSessionResponse(session_id=session_id, session_url=session_url)
     finally:
         exam_db.close()
@@ -206,7 +208,7 @@ async def get_exam_session(
         exam_db.close()
 
 
-@exam_session_router.get(
+@student_exam_api_router.get(
     "/api/exam/session/{session_id}/public", response_model=PublicSessionResponse
 )
 async def get_public_exam_session(session_id: str) -> PublicSessionResponse:
@@ -232,7 +234,7 @@ async def get_public_exam_session(session_id: str) -> PublicSessionResponse:
     )
 
 
-@exam_session_router.post("/api/exam/join", response_model=JoinSessionResponse)
+@student_exam_api_router.post("/api/exam/join", response_model=JoinSessionResponse)
 async def join_exam_session(request: JoinSessionRequest) -> JoinSessionResponse:
     """
     Claim a student ID in an exam session.
@@ -261,7 +263,7 @@ async def join_exam_session(request: JoinSessionRequest) -> JoinSessionResponse:
     )
 
 
-@exam_session_router.post("/api/exam/test_code", response_model=TestCodeResponse)
+@student_exam_api_router.post("/api/exam/test_code", response_model=TestCodeResponse)
 async def test_student_code(request: TestCodeRequest) -> TestCodeResponse:
     """
     Test student code without submitting it (for practice).
@@ -289,7 +291,9 @@ async def test_student_code(request: TestCodeRequest) -> TestCodeResponse:
     )
 
 
-@exam_session_router.post("/api/exam/submit_code", response_model=SubmitCodeResponse)
+@student_exam_api_router.post(
+    "/api/exam/submit_code", response_model=SubmitCodeResponse
+)
 async def submit_student_code(request: SubmitCodeRequest) -> SubmitCodeResponse:
     """
     Submit student code for final grading.

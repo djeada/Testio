@@ -389,6 +389,32 @@ class ExamSessionsTable:
             logger.error(f"Error deleting session: {e}")
             return False
 
+    def recent_sessions(self, limit: int = 6) -> List[Dict[str, Any]]:
+        """Dashboard rows without loading code, test suites or individual results."""
+        self._ensure_tables()
+        with self.pool.get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT e.session_id, e.created_at, e.is_active,
+                       (SELECT COUNT(*) FROM student_submissions s
+                        WHERE s.session_id = e.session_id)
+                FROM exam_sessions e
+                WHERE e.is_deleted = 0
+                ORDER BY e.created_at DESC, e.rowid DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "session_id": row[0],
+                "created_at": row[1],
+                "is_active": bool(row[2]),
+                "submissions": row[3],
+            }
+            for row in rows
+        ]
+
     def get_all_sessions(self, include_inactive: bool = True) -> List[Dict[str, Any]]:
         """Return all non-deleted exam sessions.
 

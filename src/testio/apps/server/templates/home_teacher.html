@@ -1,288 +1,62 @@
-<!-- HTML code for the teacher home page -->
-<div class="teacher-dashboard">
-    <!-- Hero Section with animated gradient background -->
-    <div class="dashboard-hero animated-bg">
-        <div class="hero-content">
-            <div class="hero-badge">
-                <span class="badge badge--info">🎓 Teacher Mode</span>
-            </div>
-            <h1 class="hero-title">
-                <span class="gradient-text gradient-text--animated">Welcome to Testio</span>
-            </h1>
-            <p class="hero-subtitle">The powerful testing framework for verifying student applications with confidence</p>
-            
-            <!-- Quick Stats Row -->
-            <div class="hero-stats">
-                <div class="hero-stat floating">
-                    <span class="hero-stat__value" id="total-tests-run">1,247</span>
-                    <span class="hero-stat__label">Tests Run</span>
-                </div>
-                <div class="hero-stat floating floating--delay-1">
-                    <span class="hero-stat__value" id="total-students">523</span>
-                    <span class="hero-stat__label">Students</span>
-                </div>
-                <div class="hero-stat floating floating--delay-2">
-                    <span class="hero-stat__value" id="success-rate">94.2%</span>
-                    <span class="hero-stat__label">Pass Rate</span>
-                </div>
-                <div class="hero-stat floating floating--delay-3">
-                    <span class="hero-stat__value" id="active-sessions">12</span>
-                    <span class="hero-stat__label">Active Now</span>
-                </div>
-            </div>
-        </div>
+{% from 'icons.html' import icon %}
+<header class="workspace-head">
+    <div>
+        <h1>Teacher workspace</h1>
+        <p>Prepare tests, grade programs and review exam submissions.</p>
     </div>
-
-    <!-- Quick Actions Bar -->
-    <div class="dashboard-actions">
-        <div class="quick-actions glass-card">
-            <button class="quick-action" onclick="window.location.href='/config-generator'" title="Create a new test configuration">
-                <span class="quick-action__icon">📝</span>
-                <span class="quick-action__label">New Config</span>
-            </button>
-            <button class="quick-action" onclick="window.location.href='/homework'" title="Grade homework submissions">
-                <span class="quick-action__icon">📊</span>
-                <span class="quick-action__label">Grade Work</span>
-            </button>
-            <button class="quick-action" onclick="window.location.href='/exam'" title="Start a live exam session">
-                <span class="quick-action__icon">🚀</span>
-                <span class="quick-action__label">Start Exam</span>
-            </button>
-            <button class="quick-action" onclick="window.location.href='/student'" title="Preview student interface">
-                <span class="quick-action__icon">👁️</span>
-                <span class="quick-action__label">Preview</span>
-            </button>
-            <button class="quick-action" onclick="window.location.href='/docs'" title="View API documentation">
-                <span class="quick-action__icon">📚</span>
-                <span class="quick-action__label">API Docs</span>
-            </button>
-        </div>
+    <a class="action primary" href="/config-generator">{{ icon('plus') }} New test suite</a>
+</header>
+<nav class="shortcuts" aria-label="Teaching tools">
+    {% for href, glyph, label, detail in [
+        ('/config-generator', 'code', 'Config Generator', 'Define inputs, expected output and how to compare them.'),
+        ('/homework', 'grade', 'Grade homework', 'Check a group of submissions against one test suite.'),
+        ('/exam', 'clock', 'Start an exam', 'Share a session link and follow submissions as they arrive.')
+    ] %}
+    <a class="shortcut panel" href="{{ href }}">
+        <span class="toolbar"><span class="tool-icon">{{ icon(glyph, 23) }}</span>{{ icon('arrow') }}</span>
+        <h2>{{ label }}</h2>
+        <p class="muted">{{ detail }}</p>
+    </a>
+    {% endfor %}
+</nav>
+<section class="panel history">
+    <div class="toolbar">
+        <h2>Recent exams</h2>
+        {% if sessions %}<a href="/api/export/all-sessions?format=csv" class="action">{{ icon('download') }} All results (CSV)</a>{% endif %}
     </div>
-
-    <!-- Main Feature Cards -->
-    <div class="dashboard-main">
-        <div class="section-header">
-            <h2 class="section-title">
-                <span class="section-title__icon">⚡</span>
-                Quick Start
-            </h2>
-            <p class="section-hint">Use <kbd>Alt</kbd>+<kbd>1-4</kbd> for quick navigation</p>
-        </div>
-        
-        <div class="feature-grid">
-            <!-- Config Generator Card -->
-            <div class="feature-card-enhanced" tabindex="0" role="button" aria-label="Config Generator">
-                <div class="card-glow"></div>
-                <div class="card-badge essential">Essential</div>
-                <div class="card-icon-wrapper">
-                    <div class="card-icon">📝</div>
-                </div>
-                <div class="card-content">
-                    <h3 class="card-title">Config Generator</h3>
-                    <p class="card-description">Create JSON configurations for testing student programs with our intuitive visual builder.</p>
-                    <ul class="card-features">
-                        <li><span class="feature-check">✓</span> Visual form builder</li>
-                        <li><span class="feature-check">✓</span> Multiple test cases</li>
-                        <li><span class="feature-check">✓</span> JSON preview & download</li>
-                        <li><span class="feature-check">✓</span> Multi-language support</li>
-                    </ul>
-                </div>
-                <div class="card-action" id="config-generator-btn">
-                    <span>Create Config</span>
-                    <span class="action-arrow">→</span>
-                </div>
-            </div>
-
-            <!-- Homework Mode Card -->
-            <div class="feature-card-enhanced" tabindex="0" role="button" aria-label="Homework Mode">
-                <div class="card-glow"></div>
-                <div class="card-icon-wrapper homework">
-                    <img class="card-icon-img" src="/static/img/homework.png" alt="Homework icon">
-                </div>
-                <div class="card-content">
-                    <h3 class="card-title">Homework Mode</h3>
-                    <p class="card-description">Batch test student submissions and generate comprehensive grading reports.</p>
-                    <ul class="card-features">
-                        <li><span class="feature-check">✓</span> Batch testing</li>
-                        <li><span class="feature-check">✓</span> Detailed reports</li>
-                        <li><span class="feature-check">✓</span> Progress tracking</li>
-                        <li><span class="feature-check">✓</span> Export results</li>
-                    </ul>
-                </div>
-                <div class="card-action" id="homework-btn">
-                    <span>Start Grading</span>
-                    <span class="action-arrow">→</span>
-                </div>
-            </div>
-
-            <!-- Exam Mode Card -->
-            <div class="feature-card-enhanced" tabindex="0" role="button" aria-label="Examination Mode">
-                <div class="card-glow"></div>
-                <div class="card-badge live">Live</div>
-                <div class="card-icon-wrapper exam">
-                    <img class="card-icon-img" src="/static/img/exam.png" alt="Exam icon">
-                </div>
-                <div class="card-content">
-                    <h3 class="card-title">Examination Mode</h3>
-                    <p class="card-description">Run secure, timed exams with real-time monitoring and instant grading.</p>
-                    <ul class="card-features">
-                        <li><span class="feature-check">✓</span> Secure environment</li>
-                        <li><span class="feature-check">✓</span> Live monitoring</li>
-                        <li><span class="feature-check">✓</span> Real-time results</li>
-                        <li><span class="feature-check">✓</span> Shareable links</li>
-                    </ul>
-                </div>
-                <div class="card-action" id="exam-btn">
-                    <span>Start Exam</span>
-                    <span class="action-arrow">→</span>
-                </div>
-            </div>
-
-            <!-- Student Preview Card -->
-            <div class="feature-card-enhanced" tabindex="0" role="button" aria-label="Student Preview">
-                <div class="card-glow"></div>
-                <div class="card-badge preview">Preview</div>
-                <div class="card-icon-wrapper student">
-                    <div class="card-icon">🎓</div>
-                </div>
-                <div class="card-content">
-                    <h3 class="card-title">Student Preview</h3>
-                    <p class="card-description">Experience the student interface firsthand before deploying to your class.</p>
-                    <ul class="card-features">
-                        <li><span class="feature-check">✓</span> Real-time code testing</li>
-                        <li><span class="feature-check">✓</span> Instant feedback</li>
-                        <li><span class="feature-check">✓</span> Syntax highlighting</li>
-                        <li><span class="feature-check">✓</span> Multiple languages</li>
-                    </ul>
-                </div>
-                <div class="card-action" id="student-btn">
-                    <span>Preview</span>
-                    <span class="action-arrow">→</span>
-                </div>
-            </div>
-        </div>
+    {% if sessions %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Recent exams">
+        <table class="data-table">
+            <thead><tr><th>Session</th><th>Started</th><th>Status</th><th>Submissions</th><th>Results</th></tr></thead>
+            <tbody>
+                {% for exam in sessions %}
+                <tr>
+                    <td><a href="/exam?session={{ exam.session_id|urlencode }}"><code>{{ exam.session_id[:8] }}</code></a></td>
+                    <td><time datetime="{{ exam.created_at }}">{{ exam.created_at[:16]|replace('T', ' ') }}</time></td>
+                    <td><span class="state {{ 'live' if exam.is_active }}">{{ 'Active' if exam.is_active else 'Ended' }}</span></td>
+                    <td>{{ exam.submissions }}</td>
+                    <td><a href="/exam?session={{ exam.session_id|urlencode }}" aria-label="View session {{ exam.session_id[:8] }}">View session</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-
-    <!-- Dashboard Widgets Section -->
-    <div class="dashboard-widgets">
-        <div class="widget-row">
-            <!-- Recent Activity Widget -->
-            <div class="dashboard-widget widget-activity">
-                <div class="widget-header">
-                    <h3 class="widget-title">
-                        <span>📋</span> Recent Activity
-                    </h3>
-                    <span class="widget-badge">Live</span>
-                </div>
-                <div class="widget-content">
-                    <div class="activity-list">
-                        <div class="activity-item">
-                            <div class="activity-icon success">✓</div>
-                            <div class="activity-details">
-                                <span class="activity-text">15 submissions graded</span>
-                                <span class="activity-time">2 minutes ago</span>
-                            </div>
-                        </div>
-                        <div class="activity-item">
-                            <div class="activity-icon info">📝</div>
-                            <div class="activity-details">
-                                <span class="activity-text">New config created: "Python Basics"</span>
-                                <span class="activity-time">15 minutes ago</span>
-                            </div>
-                        </div>
-                        <div class="activity-item">
-                            <div class="activity-icon warning">⏱️</div>
-                            <div class="activity-details">
-                                <span class="activity-text">Exam session ended</span>
-                                <span class="activity-time">1 hour ago</span>
-                            </div>
-                        </div>
-                        <div class="activity-item">
-                            <div class="activity-icon">🎓</div>
-                            <div class="activity-details">
-                                <span class="activity-text">23 new students registered</span>
-                                <span class="activity-time">3 hours ago</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Performance Overview Widget -->
-            <div class="dashboard-widget widget-performance">
-                <div class="widget-header">
-                    <h3 class="widget-title">
-                        <span>📊</span> Performance Overview
-                    </h3>
-                </div>
-                <div class="widget-content">
-                    <div class="performance-bars">
-                        <div class="perf-item">
-                            <div class="perf-label">
-                                <span>Python</span>
-                                <span class="perf-value">89%</span>
-                            </div>
-                            <div class="perf-bar">
-                                <div class="perf-fill" style="width: 89%;" data-color="success"></div>
-                            </div>
-                        </div>
-                        <div class="perf-item">
-                            <div class="perf-label">
-                                <span>Java</span>
-                                <span class="perf-value">76%</span>
-                            </div>
-                            <div class="perf-bar">
-                                <div class="perf-fill" style="width: 76%;" data-color="success"></div>
-                            </div>
-                        </div>
-                        <div class="perf-item">
-                            <div class="perf-label">
-                                <span>C++</span>
-                                <span class="perf-value">62%</span>
-                            </div>
-                            <div class="perf-bar">
-                                <div class="perf-fill" style="width: 62%;" data-color="warning"></div>
-                            </div>
-                        </div>
-                        <div class="perf-item">
-                            <div class="perf-label">
-                                <span>JavaScript</span>
-                                <span class="perf-value">91%</span>
-                            </div>
-                            <div class="perf-bar">
-                                <div class="perf-fill" style="width: 91%;" data-color="success"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+    {% else %}
+    <div class="empty-history">
+        {{ icon('file', 30) }}
+        {% if sessions is none %}
+        <h3>Sign in to see exam results</h3>
+        <a href="/login">Teacher login</a>
+        {% else %}
+        <h3>No exams yet</h3>
+        <p class="muted">When you start an exam, you can reopen it here to check scores or end the session.</p>
+        <a href="/exam">Start your first exam</a>
+        {% endif %}
     </div>
-
-    <!-- Tips & Shortcuts Section -->
-    <div class="dashboard-tips">
-        <div class="tips-card glass-card">
-            <h3 class="tips-title">💡 Pro Tips</h3>
-            <div class="tips-grid">
-                <div class="tip-item">
-                    <span class="tip-icon">⌨️</span>
-                    <p class="tip-text">Press <kbd>Alt</kbd>+<kbd>C</kbd> to quickly create a new config</p>
-                </div>
-                <div class="tip-item">
-                    <span class="tip-icon">🔄</span>
-                    <p class="tip-text">Use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> to toggle dark mode</p>
-                </div>
-                <div class="tip-item">
-                    <span class="tip-icon">📱</span>
-                    <p class="tip-text">Share exam URLs with QR codes for easy student access</p>
-                </div>
-                <div class="tip-item">
-                    <span class="tip-icon">📤</span>
-                    <p class="tip-text">Export results as PDF or CSV for grade management systems</p>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% endif %}
+</section>
+<div class="preview-link">
+    {{ icon('code', 21) }}
+    <p>Want to see the practice editor your students use?</p>
+    <a href="/student">Preview student workspace</a>
 </div>
-
-<script src="/static/js/home.js"></script>

@@ -1,110 +1,81 @@
 {% extends 'base_page.html' %}
+{% from 'icons.html' import icon %}
+
+{% block title %}Grade homework · Testio{% endblock %}
 
 {% block additional_styles %}
-<link rel="stylesheet" type="text/css" href="/static/styles/homework.css">
+<link rel="stylesheet" href="/static/styles/homework.css">
 {% endblock %}
 
 {% block body %}
-<div class="homework-container">
-    <!-- Page Header with enhanced styling -->
-    <div class="page-header-enhanced">
-        <div class="header-badge">
-            <span class="badge badge--info">📚 Batch Grading</span>
+<div class="workspace homework">
+    <header class="workspace-head">
+        <div>
+            <h1>Grade homework</h1>
+            <p>Run one test suite against a batch of student programs.</p>
         </div>
-        <h1 class="page-title">Homework Mode</h1>
-        <p class="page-subtitle">Upload student programs and test configurations for automated grading</p>
-    </div>
+        <a class="action" href="/config-generator">{{ icon('plus') }} Create a test suite</a>
+    </header>
 
-    <div class="homework-content">
-        <!-- Upload Section with improved UX -->
-        <div class="upload-section glass-card">
+    <form id="grading-form" class="panel">
+        <fieldset id="uploads" aria-label="Grading files">
             <div class="upload-grid">
-                <div class="upload-card">
-                    <div class="upload-icon">📋</div>
-                    <div class="upload-info">
-                        <label for="config-file" class="form-label">Configuration File</label>
-                        <p class="upload-hint">JSON file with test cases and expected outputs</p>
-                    </div>
-                    <div class="file-input-wrapper">
-                        <input type="file" id="config-file" class="file-input" accept=".json" />
-                        <label for="config-file" class="file-input-label">
-                            <span class="file-icon">📄</span>
-                            <span id="config-filename">Choose config file (JSON)</span>
-                        </label>
+                <div>
+                    <label for="config-file">Test suite</label>
+                    <div class="picker">
+                        {{ icon('file', 26) }}
+                        <div>
+                            <strong id="config-filename">Choose a JSON file</strong>
+                            <p id="config-help">Use a trusted configuration with test cases.</p>
+                        </div>
+                        <input type="file" id="config-file" accept=".json,application/json" required
+                               aria-describedby="config-filename config-help">
                     </div>
                 </div>
-
-                <div class="upload-card">
-                    <div class="upload-icon">👨‍🎓</div>
-                    <div class="upload-info">
-                        <label for="student-files" class="form-label">Student Programs</label>
-                        <p class="upload-hint">Select multiple student files to grade</p>
+                <div>
+                    <label for="student-files">Student programs</label>
+                    <div class="picker">
+                        {{ icon('code', 26) }}
+                        <div>
+                            <strong id="students-filename">Choose program files</strong>
+                            <p id="program-help">Add one source file per submission.</p>
+                        </div>
+                        <input type="file" id="student-files" multiple aria-describedby="students-filename program-help">
                     </div>
-                    <div class="file-input-wrapper">
-                        <input type="file" id="student-files" class="file-input" multiple accept=".py,.js,.java,.cpp,.c,.rb,.go,.rs" />
-                        <label for="student-files" class="file-input-label">
-                            <span class="file-icon">📁</span>
-                            <span id="students-filename">Choose student files (multiple)</span>
-                        </label>
-                    </div>
-                    <div id="file-list" class="file-list"></div>
                 </div>
             </div>
+            <ol id="file-list" aria-label="Selected programs"></ol>
+            <div class="grading-row">
+                <p id="upload-status" role="status" class="muted">Choose a test suite and at least one program.</p>
+                <button type="button" class="action" id="clear-files" hidden>Clear programs</button>
+                <button type="submit" class="action primary" id="run-homework-btn" disabled>{{ icon('grade') }} Grade submissions</button>
+            </div>
+        </fieldset>
+    </form>
 
-            <div class="upload-actions">
-                <button id="run-homework-btn" class="btn btn-primary btn-lg" disabled>
-                    <span class="btn-icon">🚀</span>
-                    Test All Submissions
-                </button>
-                <p class="upload-status">Select both config and student files to begin</p>
+    <section class="panel grades" aria-labelledby="results-heading">
+        <div class="grading-row">
+            <h2 id="results-heading">Results <bdi id="report-suite"></bdi></h2>
+            <button type="button" class="action" id="export-csv-btn" disabled>{{ icon('download') }} Export CSV</button>
+            <button type="button" class="action" id="export-pdf-btn" disabled>Print / PDF</button>
+        </div>
+        <p id="results-message" class="muted">Scores and test details will appear here after grading.</p>
+        <div id="results-summary" hidden>
+            <dl class="metrics">
+                <div><dt>Submissions</dt><dd id="total-students"></dd></div>
+                <div><dt>Average score</dt><dd id="avg-score"></dd></div>
+                <div><dt>Passed all tests</dt><dd id="all-passed"></dd></div>
+            </dl>
+            <div class="grading-row">
+                <p id="result-count" class="muted" role="status"></p>
+                <label><input id="review-only" type="checkbox"> Needs review only</label>
             </div>
         </div>
-
-        <!-- Results Section with enhanced cards -->
-        <div class="results-section">
-            <div class="results-header">
-                <h2 class="section-title">
-                    <span class="section-icon">📊</span>
-                    Results
-                </h2>
-                <div class="results-actions">
-                    <button class="btn btn-secondary btn-sm" id="export-csv-btn" disabled>
-                        <span>📥</span> Export CSV
-                    </button>
-                    <button class="btn btn-secondary btn-sm" id="export-pdf-btn" disabled>
-                        <span>📄</span> Export PDF
-                    </button>
-                </div>
-            </div>
-            
-            <div id="results-summary" class="results-summary hidden">
-                <div class="summary-card total">
-                    <div class="summary-icon">👥</div>
-                    <span class="summary-value" id="total-students">0</span>
-                    <span class="summary-label">Students</span>
-                </div>
-                <div class="summary-card passed">
-                    <div class="summary-icon">📈</div>
-                    <span class="summary-value" id="avg-score">0%</span>
-                    <span class="summary-label">Avg Score</span>
-                </div>
-                <div class="summary-card time">
-                    <div class="summary-icon">⏱️</div>
-                    <span class="summary-value" id="total-time">0s</span>
-                    <span class="summary-label">Total Time</span>
-                </div>
-            </div>
-            
-            <div id="student-results" class="student-results">
-                <div class="empty-results">
-                    <div class="empty-icon">📋</div>
-                    <h3>No Results Yet</h3>
-                    <p>Upload configuration and student files, then click "Test All Submissions" to see grading results here.</p>
-                </div>
-            </div>
-        </div>
-    </div>
+        <div id="student-results"></div>
+    </section>
 </div>
+{% endblock %}
 
-<script src="/static/js/homework.js"></script>
+{% block additional_scripts %}
+<script type="module" src="/static/js/homework.js"></script>
 {% endblock %}

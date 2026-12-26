@@ -1,9 +1,9 @@
 """This module defines FastAPI routes for batch test execution."""
 
-from typing import List
+from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
 from testio.apps.server.auth import require_teacher_auth
 from testio.apps.server.execution import run_submission
@@ -16,14 +16,26 @@ from testio.core.execution.result_utils import result_passed
 batch_router: APIRouter = APIRouter(tags=["Batch Execution"])
 
 
+TextBlock = str | list[str | StrictInt | StrictFloat]
+
+
 class TestCase(BaseModel):
     """A single test case configuration."""
 
-    input: List[str] = Field(
-        default_factory=list, description="Input data for the test"
+    input: TextBlock = Field(default_factory=list)
+    output: TextBlock = Field(default_factory=list)
+    timeout: float = Field(default=10, description="Timeout in seconds", gt=0, le=300)
+    unordered: bool = Field(default=False, strict=True)
+    ignore_whitespace: bool = Field(
+        default=False,
+        strict=True,
+        description="Compare ordered tokens, ignoring whitespace",
     )
-    output: List[str] = Field(default_factory=list, description="Expected output data")
-    timeout: int = Field(default=10, description="Timeout in seconds", ge=1, le=300)
+    float_tolerance: (
+        Annotated[StrictInt, Field(ge=0)]
+        | Annotated[StrictFloat, Field(ge=0, allow_inf_nan=False)]
+        | None
+    ) = Field(default=None, description="Absolute error allowed per numeric token")
     use_regex: bool = Field(default=False, description="Whether to use regex matching")
     interleaved: bool = Field(
         default=False, description="Whether to use interleaved I/O"
@@ -40,7 +52,9 @@ class BatchTestConfig(BaseModel):
         ..., max_length=500, description="Command to execute (e.g., 'python3')"
     )
     code: str = Field(..., max_length=MAX_CODE_CHARS, description="The code to test")
-    tests: List[TestCase] = Field(..., max_length=200, description="List of test cases")
+    tests: List[TestCase] = Field(
+        ..., min_length=1, max_length=200, description="List of test cases"
+    )
 
 
 class BatchTestRequest(BaseModel):
@@ -93,16 +107,7 @@ async def run_single_config(config: BatchTestConfig) -> ConfigResult:
         {
             "command": config.command,
             "path": f"submission{infer_source_suffix(command=config.command)}",
-            "tests": [
-                {
-                    "input": t.input,
-                    "output": t.output,
-                    "timeout": t.timeout,
-                    "use_regex": t.use_regex,
-                    "interleaved": t.interleaved,
-                }
-                for t in config.tests
-            ],
+            "tests": [test.model_dump(exclude_none=True) for test in config.tests],
         }
     )
 

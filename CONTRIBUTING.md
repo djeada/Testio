@@ -17,6 +17,19 @@ on your `PATH` (tests needing a missing toolchain are skipped).
 make test
 ```
 
+### Optional browser check
+
+This runs the suite builder, homework grading and an exam in Chromium. It
+uses a temporary database and starts a local server on an available port.
+
+```bash
+pip install playwright
+python -m playwright install chromium
+pytest tests/test_apps/test_server/browser_grading.py
+```
+
+Set `TESTIO_CHROMIUM_PATH` to use an existing compatible Chromium executable.
+
 ## Code style
 This project uses [black](https://black.readthedocs.io/) for formatting and [ruff](https://docs.astral.sh/ruff/) for linting.
 

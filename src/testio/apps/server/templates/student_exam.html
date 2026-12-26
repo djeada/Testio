@@ -1,96 +1,47 @@
 {% extends 'base_page.html' %}
-
+{% block title %}Programming exam · Testio{% endblock %}
 {% block additional_styles %}
-<link rel="stylesheet" type="text/css" href="/static/styles/student_exam.css">
+<link rel="stylesheet" href="/static/styles/student_exam.css">
 {% endblock %}
 
 {% block body %}
-<div class="student-exam-container">
-    <div class="exam-header">
-        <h1 class="exam-title">📝 Programming Exam</h1>
-        <p class="exam-subtitle">Session ID: <strong>{{ session_id }}</strong></p>
-    </div>
-
-    <div class="student-info-section">
-        <div class="info-card">
-            <label for="student-id-input" class="form-label">Student ID:</label>
-            <input 
-                type="text" 
-                id="student-id-input" 
-                class="form-input" 
-                placeholder="Enter your student ID"
-                maxlength="100"
-                autocomplete="off"
-                required
-            />
-            <p class="form-hint">Your ID is locked to this browser the first time you test or submit.</p>
+<div class="workspace student-exam">
+    <header class="workspace-head">
+        <div>
+            <h1>Programming exam</h1>
+            <p>Follow your teacher’s assignment and language instructions. You can try all {{ total_tests }} test{{ '' if total_tests == 1 else 's' }} before submitting.</p>
         </div>
-    </div>
+    </header>
+    <section class="panel answer" aria-label="Your answer">
+        <label for="student-id-input">Student ID</label>
+        <input id="student-id-input" maxlength="100" autocomplete="off" required aria-describedby="id-hint">
+        <p class="muted" id="id-hint">The first time you test or submit, your ID is locked to this browser.</p>
 
-    <div class="exam-content">
-        <div class="problem-section">
-            <h2 class="section-title">📋 Problem Statement</h2>
-            <div class="problem-description">
-                <p>Write a program that meets the following requirements:</p>
-                <ul>
-                    <li>Read input as specified in the test cases</li>
-                    <li>Produce the exact output as shown in the examples</li>
-                    <li>Your code will be tested against multiple test cases</li>
-                </ul>
-                <div class="test-info">
-                    <strong>Number of test cases:</strong> {{ total_tests }}
-                </div>
+        <label for="code-editor">Your code</label>
+        <textarea id="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off"
+                  placeholder="Write or paste your program here" required></textarea>
+        <p role="alert" id="exam-error"></p>
+        <div class="toolbar">
+            <p class="muted" role="status" id="exam-progress">You can submit a final answer only once.</p>
+            <div class="actions">
+                <button id="test-code-btn" class="action">Test code</button>
+                <button id="submit-code-btn" class="action primary">Submit final answer</button>
             </div>
         </div>
-
-        <div class="code-section">
-            <div class="section-header">
-                <h2 class="section-title">💻 Your Code</h2>
-                <div class="code-actions">
-                    <button id="test-code-btn" class="btn btn-secondary">
-                        <span class="btn-icon">🧪</span>
-                        Test Code
-                    </button>
-                    <button id="submit-code-btn" class="btn btn-primary">
-                        <span class="btn-icon">✅</span>
-                        Submit Final Answer
-                    </button>
-                </div>
-            </div>
-            <textarea 
-                id="code-editor" 
-                class="code-editor" 
-                placeholder="# Write your Python code here...
-
-# Example:
-# a = int(input())
-# b = int(input())
-# print(a + b)
-"
-            ></textarea>
+    </section>
+    <section class="panel results" id="results-section" hidden>
+        <h2>Test results</h2>
+        <div id="test-results-container"></div>
+    </section>
+    <dialog id="submission-modal" class="panel" aria-labelledby="confirm-title">
+        <h2 id="confirm-title">Submit your final answer?</h2>
+        <p>You won’t be able to edit or resubmit this program.</p>
+        <div class="actions">
+            <button id="cancel-submit-btn" class="action" autofocus>Keep editing</button>
+            <button id="confirm-submit-btn" class="action primary">Submit</button>
         </div>
-
-        <div class="results-section" id="results-section" style="display: none;">
-            <h2 class="section-title">📊 Test Results</h2>
-            <div id="test-results-container" class="test-results-container"></div>
-        </div>
-    </div>
+    </dialog>
 </div>
-
-<div id="submission-modal" class="modal">
-    <div class="modal-content">
-        <h2 class="modal-title">⚠️ Confirm Submission</h2>
-        <p class="modal-message">
-            Are you sure you want to submit your code? 
-            <strong>You can only submit once!</strong>
-        </p>
-        <div class="modal-actions">
-            <button id="cancel-submit-btn" class="btn btn-secondary">Cancel</button>
-            <button id="confirm-submit-btn" class="btn btn-danger">Submit</button>
-        </div>
-    </div>
-</div>
-
 <script>
     const SESSION_ID = {{ session_id|tojson }};
 </script>

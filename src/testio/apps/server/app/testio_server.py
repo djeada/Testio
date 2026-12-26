@@ -24,7 +24,10 @@ from testio.apps.server.routes.auth import auth_router
 from testio.apps.server.routes.batch_execution import batch_router
 from testio.apps.server.routes.config_generator import config_generator_page_router
 from testio.apps.server.routes.exam_mode import exam_mode_page_router
-from testio.apps.server.routes.exam_session import exam_session_router
+from testio.apps.server.routes.exam_session import (
+    exam_session_router,
+    student_exam_api_router,
+)
 from testio.apps.server.routes.execute_tests import execute_tests_router
 from testio.apps.server.routes.exercise_submission import exercise_router
 from testio.apps.server.routes.export import export_router
@@ -240,6 +243,7 @@ def create_app(mode: AppMode = "teacher") -> FastAPI:
             student_submission_router,
             # Student exam access
             student_exam_router,
+            student_exam_api_router,
             # Health check (for monitoring)
             health_router,
             # Teacher login (for the teacher-only submission review API)
@@ -263,6 +267,7 @@ def create_app(mode: AppMode = "teacher") -> FastAPI:
             exam_mode_page_router,
             exam_session_router,
             student_exam_router,
+            student_exam_api_router,
             # Student pages (for teacher to preview)
             student_page_router,
             student_submission_router,

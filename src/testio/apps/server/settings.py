@@ -68,3 +68,9 @@ def get_rate_limit_per_minute() -> int:
     0 disables rate limiting.
     """
     return int(_env_number("TESTIO_RATE_LIMIT_PER_MINUTE", 120))
+
+
+def student_exam_url(session_id: str) -> str:
+    """Return a same-origin path unless a separate student site is configured."""
+    base = os.getenv("TESTIO_STUDENT_BASE_URL", "").strip().rstrip("/")
+    return f"{base}/student/{session_id}"

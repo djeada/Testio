@@ -106,6 +106,11 @@ def _summarize_test_results(test_results: List[Dict] | None) -> Dict[str, int]:
     return {"total": total, "passed": passed, "failed": total - passed}
 
 
+def _csv_id(value: str) -> str:
+    """Keep student and session identifiers literal in spreadsheets."""
+    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+
+
 def _export_as_csv(
     session_id: str, submissions: List[Dict[str, Any]]
 ) -> StreamingResponse:
@@ -136,7 +141,7 @@ def _export_as_csv(
         test_summary = _summarize_test_results(sub.get("test_results"))
         writer.writerow(
             [
-                sub["student_id"],
+                _csv_id(sub["student_id"]),
                 sub["score"],
                 sub["submitted_at"],
                 test_summary["total"],
@@ -277,9 +282,9 @@ def _bulk_export_as_csv(
             summary = _summarize_test_results(sub.get("test_results"))
             writer.writerow(
                 [
-                    session["session_id"],
+                    _csv_id(session["session_id"]),
                     session["created_at"],
-                    sub["student_id"],
+                    _csv_id(sub["student_id"]),
                     sub["score"],
                     sub["submitted_at"],
                     summary["total"],

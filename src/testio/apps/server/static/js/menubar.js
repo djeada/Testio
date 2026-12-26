@@ -1,87 +1,35 @@
-// Dropdown menu functionality
-const dropDownMenuButton = document.querySelector(".dropdown__button");
-const dropDownMenuContent = document.querySelector(".dropdown__content");
+const toggle = document.getElementById('theme-toggle');
 
-// If the menu is open, and we click somewhere else on the screen, close the menu.
-document.addEventListener("click", () => {
-    if (dropDownMenuContent && dropDownMenuContent.classList.contains("dropdown__content--show")) {
-        dropDownMenuContent.classList.remove("dropdown__content--show");
-    }
-})
-
-//Show the dropdown menu content when the dropdown menu button is clicked.
-if (dropDownMenuButton) {
-    dropDownMenuButton.addEventListener('click', (event) => {
-        event.stopPropagation(); //Don't pass this click to the document.
-        dropDownMenuContent.classList.toggle("dropdown__content--show");
-    });
-
-    // Keyboard accessibility for dropdown
-    dropDownMenuButton.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            dropDownMenuContent.classList.toggle("dropdown__content--show");
-        }
-    });
+function setTheme(dark) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    toggle.setAttribute('aria-pressed', String(dark));
 }
 
-// Theme toggle functionality
-const themeToggle = document.getElementById('theme-toggle');
-const themeIcon = document.getElementById('theme-icon');
+let preferred = window.matchMedia('(prefers-color-scheme: dark)').matches;
+try {
+    const saved = localStorage.getItem('testio-theme');
+    if (saved) preferred = saved === 'dark';
+} catch { /* Storage is optional. */ }
+setTheme(preferred);
 
-// Get saved theme or prefer system preference
-function getPreferredTheme() {
-    const savedTheme = localStorage.getItem('testio-theme');
-    if (savedTheme) {
-        return savedTheme;
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+function toggleTheme() {
+    setTheme(document.documentElement.dataset.theme !== 'dark');
+    try {
+        localStorage.setItem('testio-theme', document.documentElement.dataset.theme);
+    } catch { /* The current page still reflects the selection. */ }
 }
 
-// Apply theme to document
-function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    if (themeIcon) {
-        themeIcon.textContent = theme === 'dark' ? '☀️' : '🌙';
-    }
-    localStorage.setItem('testio-theme', theme);
-}
-
-// Initialize theme on page load
-document.addEventListener('DOMContentLoaded', () => {
-    applyTheme(getPreferredTheme());
-});
-
-// Toggle theme on button click
-if (themeToggle) {
-    themeToggle.addEventListener('click', () => {
-        const currentTheme = document.documentElement.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        applyTheme(newTheme);
-    });
-}
-
-// Keyboard shortcut for theme toggle (Ctrl+Shift+T)
-document.addEventListener('keydown', (event) => {
+toggle.addEventListener('click', toggleTheme);
+document.addEventListener('keydown', event => {
     if (event.ctrlKey && event.shiftKey && event.key === 'T') {
         event.preventDefault();
-        const currentTheme = document.documentElement.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        applyTheme(newTheme);
+        toggleTheme();
     }
-});
-
-// Highlight active navigation link
-document.addEventListener('DOMContentLoaded', () => {
-    const currentPath = window.location.pathname;
-    const navLinks = document.querySelectorAll('.nav-link');
-    
-    navLinks.forEach(link => {
-        const href = link.getAttribute('href');
-        if (href === currentPath || (currentPath === '/' && href === '/')) {
-            link.classList.add('active');
-        } else if (currentPath !== '/' && href !== '/' && currentPath.startsWith(href)) {
-            link.classList.add('active');
+    if (event.altKey && !event.ctrlKey && !event.shiftKey) {
+        const path = {1: '/student', 2: '/homework', 3: '/exam', 4: '/config-generator'}[event.key];
+        if (path && document.querySelector(`.menu-bar nav a[href="${path}"]`)) {
+            event.preventDefault();
+            window.location.assign(path);
         }
-    });
+    }
 });
