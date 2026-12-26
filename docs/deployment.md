@@ -46,6 +46,18 @@ development only; a warning is logged).
 
 ### Exams
 
+On the teacher site, open **Config** to create, check and download a JSON
+suite. Checking a draft leaves the active practice suite unchanged. In
+**Exams**, choose a trusted suite and start a session. Copy its student link.
+You can reopen the monitor from **Recent exams**, export scores as CSV, or
+end the session to stop submissions. Closing the tab leaves the exam active.
+
+By default the link uses the teacher page's origin. If you run separate
+teacher and student processes, set `TESTIO_APP_DB_PATH` to the same absolute
+SQLite path in both. On the teacher process, set `TESTIO_STUDENT_BASE_URL` to
+the address students can reach, such as `https://exams.example.edu`. Both
+processes need the toolchains and execution settings used by the suite.
+
 Students open `/student/<session id>`. On first use they claim a student ID
 and receive a token (stored in the browser) that is required for their final
 submission, so nobody else can submit under that ID. Exam responses contain
@@ -82,6 +94,7 @@ proxy's address so rate limiting sees real client IPs, and
 | `TESTIO_SANDBOX_MEM_MB` | `512` | Address-space rlimit (`0` disables). Not applied to Node/Java, which reserve large address ranges; bound those with container memory limits. |
 | `TESTIO_ALLOWED_EXECUTABLES` | none | Extra executables configs may use, e.g. `bash,php`. |
 | `TESTIO_PASSTHROUGH_ENV` | none | Extra environment variables passed to programs under test (the environment is otherwise reduced to `PATH`, locale and toolchain variables). |
+| `TESTIO_STUDENT_BASE_URL` | same origin | Public student site origin for shared exam links. |
 | `TESTIO_APP_DB_PATH` | `testio.db` | Exams/submissions database. |
 | `TESTIO_CONFIG_DB_PATH` | `test.db` | Loaded test-suite database. |
 | `TESTIO_LOG_LEVEL` | `INFO` | Log level. |

@@ -1,0 +1,10 @@
+{
+  "command": "python3",
+  "path": "program.py",
+  "tests": [
+    { "input": ["9"], "output": "sqrt\t3.0000" },
+    { "input": ["16"], "output": "sqrt 4.0000", "ignore_whitespace": true },
+    { "input": ["2"], "output": "sqrt 1.414", "float_tolerance": 0.0002 },
+    { "input": ["25"], "output": "sqrt 5e0", "float_tolerance": 0 }
+  ]
+}

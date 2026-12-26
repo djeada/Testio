@@ -16,6 +16,7 @@ CASES = [
     ("c_hello_world/config.json", 0, "gcc"),
     ("execution_error/config.json", 1, None),
     ("failed_test/config.json", 1, None),
+    ("flexible_matching/config.json", 0, None),
     ("homework_mode_demo/config.json", 0, None),
     ("interleaved_io/config.json", 0, None),
     ("java_hello_world/config.json", 0, "javac"),
