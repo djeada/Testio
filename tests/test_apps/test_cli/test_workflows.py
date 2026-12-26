@@ -41,6 +41,17 @@ def test_generated_templates_are_valid(language):
     assert validate_config_data(generate_template(language, "prog")) == []
 
 
+@pytest.mark.parametrize(
+    ("limit", "expected"), [("0.25", 0.25), ("2.75", 2.75), ("10", 10), ("300", 10)]
+)
+def test_init_respects_maximum_timeout(in_tmp, monkeypatch, limit, expected):
+    monkeypatch.setenv("TESTIO_MAX_TEST_TIMEOUT", limit)
+    assert main(["init", "hw"]) == 0
+    config = json.loads((in_tmp / "hw" / "config.json").read_text())
+    assert [test["timeout"] for test in config["tests"]] == [expected, expected]
+    assert validate_config_data(config) == []
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_init_scaffold_solution_passes(in_tmp, language):
     """`testio init --with-solution` must produce a suite its own solution passes."""
