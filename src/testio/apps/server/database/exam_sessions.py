@@ -19,6 +19,10 @@ class DuplicateSubmissionError(Exception):
     """The student already has a final submission for this exam session."""
 
 
+class InvalidParticipantError(Exception):
+    """The supplied token does not belong to the current participant."""
+
+
 _INITIALISED_DATABASES: set = set()
 
 
@@ -206,25 +210,35 @@ class ExamSessionsTable:
         """Claim ``student_id`` in a session and return its secret token.
 
         :return: The token (only its hash is stored), or None if the student
-            ID has already been claimed.
+            ID has already been claimed or has a final submission.
         """
         self._ensure_tables()
         token = secrets.token_urlsafe(32)
         try:
             with self.pool.get_connection() as conn:
-                conn.execute(
+                # Releasing an ID revokes its token. A new claimant must never
+                # inherit access to an earlier participant's final grade.
+                cursor = conn.execute(
                     """
                     INSERT INTO exam_participants
                     (session_id, student_id, token_hash, joined_at)
-                    VALUES (?, ?, ?, ?)
+                    SELECT ?, ?, ?, ?
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM student_submissions
+                        WHERE session_id = ? AND student_id = ?
+                    )
                     """,
                     (
                         session_id,
                         student_id,
                         _hash_token(token),
                         datetime.now().isoformat(),
+                        session_id,
+                        student_id,
                     ),
                 )
+                if cursor.rowcount == 0:
+                    return None
         except sqlite3.IntegrityError:
             return None
         return token
@@ -247,7 +261,7 @@ class ExamSessionsTable:
         return bool(row) and hmac.compare_digest(row[0], _hash_token(token))
 
     def remove_participant(self, session_id: str, student_id: str) -> bool:
-        """Release a claimed student ID so the student can join again."""
+        """Revoke a claim. Only IDs without a final submission can rejoin."""
         self._ensure_tables()
         with self.pool.get_connection() as conn:
             cursor = conn.execute(
@@ -263,6 +277,8 @@ class ExamSessionsTable:
         student_code: str,
         test_results: Optional[List[Dict[str, Any]]] = None,
         score: Optional[float] = None,
+        *,
+        student_token: Optional[str] = None,
     ) -> bool:
         """Store a student's final submission for an exam session.
 
@@ -274,33 +290,85 @@ class ExamSessionsTable:
         :param student_code: The student's code submission
         :param test_results: Test results data (optional)
         :param score: Student's score (optional)
-        :return: True if stored, False on a database error
+        :param student_token: Recheck the participant claim when saving an API submission
+        :return: False on a database error or if the session or claim became unavailable
         :raises DuplicateSubmissionError: if the student already submitted
         """
         try:
             self._ensure_tables()
+            token_hash = (
+                _hash_token(student_token) if student_token is not None else None
+            )
             with self.pool.get_connection() as conn:
-                conn.execute(
+                # Grading can take minutes. Check eligibility at the instant
+                # of the write without holding a lock while running code.
+                cursor = conn.execute(
                     """
                     INSERT INTO student_submissions
                     (session_id, student_id, student_code, test_results, score, submitted_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    SELECT session_id, ?, ?, ?, ?, ?
+                    FROM exam_sessions
+                    WHERE session_id = ? AND is_active = 1 AND is_deleted = 0
+                      AND (? IS NULL OR EXISTS (
+                          SELECT 1 FROM exam_participants
+                          WHERE session_id = exam_sessions.session_id
+                            AND student_id = ? AND token_hash = ?
+                      ))
                     """,
                     (
-                        session_id,
                         student_id,
                         student_code,
                         json.dumps(test_results) if test_results else None,
                         score,
                         datetime.now().isoformat(),
+                        session_id,
+                        token_hash,
+                        student_id,
+                        token_hash,
                     ),
                 )
-            return True
+            return cursor.rowcount == 1
         except sqlite3.IntegrityError as e:
             raise DuplicateSubmissionError(student_id) from e
         except Exception as e:
             logger.error(f"Error submitting work: {e}")
             return False
+
+    def participant_submission_status(
+        self, session_id: str, student_id: str, token: str
+    ) -> Optional[Dict[str, Any]]:
+        """Check the claim and read the saved grade in one snapshot, without code.
+
+        A deleted or unknown exam returns None. Ended exams retain their grades.
+        Earlier versions allowed reclaiming an ID after submission, so a
+        submission predating the participant's claim must remain private.
+        """
+        self._ensure_tables()
+        with self.pool.get_connection() as conn:
+            row = conn.execute(
+                """
+                SELECT p.token_hash, s.id, s.test_results, s.score
+                FROM exam_sessions e
+                LEFT JOIN exam_participants p
+                  ON p.session_id = e.session_id AND p.student_id = ?
+                LEFT JOIN student_submissions s
+                  ON s.session_id = p.session_id AND s.student_id = p.student_id
+                 AND s.submitted_at >= p.joined_at
+                WHERE e.session_id = ? AND e.is_deleted = 0
+                """,
+                (student_id, session_id),
+            ).fetchone()
+        if row is None:
+            return None
+        if not row[0] or not hmac.compare_digest(row[0], _hash_token(token)):
+            raise InvalidParticipantError
+        if row[1] is None:
+            return {"submitted": False}
+        return {
+            "submitted": True,
+            "test_results": json.loads(row[2]) if row[2] else [],
+            "score": row[3],
+        }
 
     def get_session_submissions(self, session_id: str) -> List[Dict[str, Any]]:
         """Get all submissions for a session.

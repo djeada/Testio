@@ -100,15 +100,36 @@ def test_download_grade_and_submit(site, browser, tmp_path):
     student.goto(page.input_value("#student-url"))
     student.fill("#student-id-input", "student1")
     student.fill("#code-editor", passing.read_text())
+    student.reload()
+    expect(student.locator("#student-id-input")).to_have_value("student1")
+    expect(student.locator("#code-editor")).to_have_value(passing.read_text())
     student.click("#test-code-btn")
     expect(student.locator(".score-value")).to_have_text("100%")
+    student.reload()
+    expect(student.locator("#student-id-input")).to_be_disabled()
+    expect(student.locator("#code-editor")).to_have_value(passing.read_text())
+    expect(student.locator("#submit-code-btn")).to_be_enabled()
     assert student.evaluate("document.documentElement.scrollWidth <= innerWidth")
     student.click("#submit-code-btn")
     student.keyboard.press("Escape")
     expect(student.locator("#submission-modal")).to_be_hidden()
     student.click("#submit-code-btn")
+    # The server commits the answer but the client loses its response.
+    attempts = []
+
+    def lose_receipt(route):
+        attempts.append(route.fetch().status)
+        route.abort()
+
+    student.route("**/api/exam/submit_code", lose_receipt)
     student.click("#confirm-submit-btn")
     expect(student.locator("#submit-code-btn")).to_have_text("Submitted")
+    assert student.evaluate("sessionStorage.length") == 0
+    student.reload()
+    expect(student.locator("#submit-code-btn")).to_have_text("Submitted")
+    expect(student.locator("#submit-code-btn")).to_be_disabled()
+    expect(student.locator(".score-value")).to_have_text("100%")
+    assert attempts == [200]
 
     page.click("#refresh-btn")
     expect(page.locator("#results")).to_contain_text("100.00%")
@@ -119,3 +140,56 @@ def test_download_grade_and_submit(site, browser, tmp_path):
     expect(page.locator("#session-status")).to_have_text("Ended")
     assert student.reload().status == 403
     assert not errors
+
+
+def test_reopen_and_edit_a_suite_without_losing_inputs(site, browser, tmp_path):
+    page = browser.new_page(base_url=site, viewport={"width": 390, "height": 820})
+    page.set_default_timeout(7000)
+    page.goto("/config-generator")
+    page.fill("#api-key-input", os.environ["TESTIO_TEACHER_API_KEY"])
+    page.click("#login-btn")
+    original = {
+        "$schema": "testio-config.schema.json",
+        "path": "solve.py",
+        "command": "python3",
+        "tests": [
+            {"input": [9007199254740993, ""], "output": "x", "float_tolerance": 0},
+            {"input": [""], "output": "[a-z]+", "use_regex": True, "interleaved": True},
+        ],
+    }
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps(original))
+    page.set_input_files("#open-file", source)
+    expect(page.locator("#status")).to_contain_text("Opened source.json")
+    assert page.input_value("#path") == "solve.py"
+    assert page.locator("[name=input]").last.input_value() == "\n"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("[name=output]").first.fill("  edited\n\nanswer ")
+    preview = page.locator("#json-preview").text_content()
+
+    # An invalid upload or a cancelled overwrite cannot discard work.
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text("{}")
+    page.set_input_files("#open-file", invalid)
+    expect(page.locator("#open-error")).to_be_visible()
+    assert page.locator("#json-preview").text_content() == preview
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.set_input_files("#open-file", source)
+    expect(page.locator("#open-btn")).to_be_enabled()
+    assert page.locator("#json-preview").text_content() == preview
+
+    page.click("#check-btn")
+    expect(page.locator("#status")).to_contain_text("passed")
+    with page.expect_download() as download:
+        page.click("#download-btn")
+    result = json.loads(download.value.path().read_text())
+    assert result["$schema"] == original["$schema"]
+    assert result["run_command"] == "python3"
+    first, second = result["tests"]
+    assert first["input"] == ["9007199254740993", ""]
+    assert first["output"] == ["  edited", "", "answer "]
+    assert first["float_tolerance"] == 0
+    assert second["input"] == [""]
+    assert second["output"] == ["[a-z]+"]
+    assert second["use_regex"] and second["interleaved"]
+    assert json.loads(source.read_text()) == original

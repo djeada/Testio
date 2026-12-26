@@ -13,15 +13,16 @@ and returns a secret token; the final submission must carry that token.
 import secrets
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 
 from testio.apps.server.auth import require_teacher_auth
 from testio.apps.server.database.exam_sessions import (
     DuplicateSubmissionError,
     ExamSessionsTable,
+    InvalidParticipantError,
 )
-from testio.apps.server.execution import SubmissionRun, run_submission
+from testio.apps.server.execution import run_submission
 from testio.apps.server.settings import student_exam_url
 from testio.apps.server.uploads import parse_config_or_400
 from testio.apps.server.validation import (
@@ -32,6 +33,7 @@ from testio.apps.server.validation import (
 from testio.core.config_parser.data import TestSuiteConfig
 from testio.core.config_parser.parsers import ConfigNotParsable, ConfigParser
 from testio.core.execution.queue import ExecutionPriority
+from testio.core.execution.result_utils import result_passed
 
 exam_session_router = APIRouter()
 student_exam_api_router = APIRouter()
@@ -94,11 +96,26 @@ class TestCodeResponse(BaseModel):
     compile_error: Optional[str] = None
 
 
-class SubmitCodeRequest(_StudentRequest):
+class SubmissionStatusRequest(_StudentRequest):
+    """The claim returned by the join endpoint."""
+
+    student_token: str = Field(..., min_length=1, max_length=200)
+
+
+class SubmissionStatusResponse(BaseModel):
+    """A participant's own final result, if already submitted."""
+
+    submitted: bool
+    test_results: Optional[List[Dict[str, Any]]] = None
+    total_tests: Optional[int] = None
+    passed_tests: Optional[int] = None
+    score: Optional[float] = None
+
+
+class SubmitCodeRequest(SubmissionStatusRequest):
     """Request model for submitting student code."""
 
     code: str = Field(..., min_length=1, max_length=MAX_CODE_CHARS)
-    student_token: str = Field(..., min_length=1, max_length=200)
 
 
 class SubmitCodeResponse(BaseModel):
@@ -131,11 +148,11 @@ class PublicSessionResponse(BaseModel):
     total_tests: int
 
 
-def _student_view(run: SubmissionRun) -> List[Dict[str, Any]]:
+def _student_view(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Per-test pass/fail only; no inputs, expected or actual output."""
     return [
         {"test": index, "result_name": r["result_name"], "result": r["result"]}
-        for index, r in enumerate(run.test_results, start=1)
+        for index, r in enumerate(results, start=1)
     ]
 
 
@@ -250,11 +267,12 @@ async def join_exam_session(request: JoinSessionRequest) -> JoinSessionResponse:
     finally:
         exam_db.close()
     if token is None:
+        # A join attempt without a token must not reveal submission status.
         raise HTTPException(
             status_code=409,
-            detail="This student ID has already joined this exam. If this is "
-            "your ID, use the browser you joined with or ask your teacher to "
-            "reset it.",
+            detail="This student ID is already in use. Use the browser you joined "
+            "with or ask your teacher to reset the ID. A reset cannot reopen a "
+            "final submission.",
         )
     return JoinSessionResponse(
         session_id=request.session_id,
@@ -283,11 +301,39 @@ async def test_student_code(request: TestCodeRequest) -> TestCodeResponse:
         _session_suite(session), request.code, priority=ExecutionPriority.HIGH
     )
     return TestCodeResponse(
-        test_results=_student_view(run),
+        test_results=_student_view(run.test_results),
         total_tests=run.total_tests,
         passed_tests=run.passed_tests,
         score=run.score,
         compile_error=run.compile_error or None,
+    )
+
+
+@student_exam_api_router.post(
+    "/api/exam/submission_status", response_model_exclude_none=True
+)
+def submission_status(
+    request: SubmissionStatusRequest, response: Response
+) -> SubmissionStatusResponse:
+    """Restore a final result without re-running code or exposing the token in a URL."""
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        status = ExamSessionsTable().participant_submission_status(
+            request.session_id, request.student_id, request.student_token
+        )
+    except InvalidParticipantError:
+        raise HTTPException(status_code=403, detail="Invalid or released student token")
+    if status is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if not status["submitted"]:
+        return SubmissionStatusResponse(submitted=False)
+    results = status["test_results"]
+    return SubmissionStatusResponse(
+        submitted=True,
+        test_results=_student_view(results),
+        total_tests=len(results),
+        passed_tests=sum(result_passed(test) for test in results),
+        score=status["score"],
     )
 
 
@@ -333,6 +379,7 @@ async def submit_student_code(request: SubmitCodeRequest) -> SubmitCodeResponse:
                 request.code,
                 run.test_results,
                 run.score,
+                student_token=request.student_token,
             )
         except DuplicateSubmissionError:
             raise HTTPException(
@@ -340,12 +387,21 @@ async def submit_student_code(request: SubmitCodeRequest) -> SubmitCodeResponse:
                 detail="You have already submitted your work for this exam",
             )
         if not stored:
+            # The atomic write can fail if the teacher ended the exam, deleted
+            # it or released the participant while the program was running.
+            _get_active_session(exam_db, request.session_id)
+            if not exam_db.verify_participant(
+                request.session_id, request.student_id, request.student_token
+            ):
+                raise HTTPException(
+                    status_code=403, detail="Invalid or released student token"
+                )
             raise HTTPException(status_code=500, detail="Failed to store submission")
 
         return SubmitCodeResponse(
             success=True,
             message="Code submitted successfully",
-            test_results=_student_view(run),
+            test_results=_student_view(run.test_results),
             total_tests=run.total_tests,
             passed_tests=run.passed_tests,
             score=run.score,
@@ -413,8 +469,8 @@ async def release_exam_participant(
     _auth: None = Depends(require_teacher_auth),
 ) -> Dict[str, str]:
     """
-    Release a claimed student ID so the student can join again (e.g. after
-    switching computers, or if someone else claimed their ID).
+    Revoke the current token. The student can join again if they have not
+    already made a final submission.
     """
     exam_db = ExamSessionsTable()
     try:

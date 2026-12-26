@@ -50,7 +50,9 @@ On the teacher site, open **Config** to create, check and download a JSON
 suite. Checking a draft leaves the active practice suite unchanged. In
 **Exams**, choose a trusted suite and start a session. Copy its student link.
 You can reopen the monitor from **Recent exams**, export scores as CSV, or
-end the session to stop submissions. Closing the tab leaves the exam active.
+end the session to stop submissions. Closing the teacher tab leaves the exam
+active. Ending the exam prevents any further submissions from being saved,
+including ones still being graded. Wait for final scores before ending it.
 
 By default the link uses the teacher page's origin. If you run separate
 teacher and student processes, set `TESTIO_APP_DB_PATH` to the same absolute
@@ -62,8 +64,18 @@ Students open `/student/<session id>`. On first use they claim a student ID
 and receive a token (stored in the browser) that is required for their final
 submission, so nobody else can submit under that ID. Exam responses contain
 only pass/fail per test, never expected outputs, inputs or program output.
-If a student loses their browser session, a teacher can release the ID with
-`DELETE /api/exam/session/{id}/participants/{student_id}`.
+
+When browser storage is available, a draft survives refreshes in the same
+tab. Keep the tab open until the server confirms the submission. Testio
+clears the tab's draft after confirmation. During an active exam, reloading
+the page retrieves the recorded grade using the browser's participant token.
+If the connection drops during submission, **Check submission** looks up
+the result without submitting the code again.
+
+A teacher can release a lost ID with
+`DELETE /api/exam/session/{id}/participants/{student_id}`. This revokes the
+previous token. The student can claim the ID again only if there is no
+final submission. A reset during grading blocks the pending write.
 
 ## Reverse proxy
 

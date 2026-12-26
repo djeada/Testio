@@ -19,8 +19,10 @@ make test
 
 ### Optional browser check
 
-This runs the suite builder, homework grading and an exam in Chromium. It
-uses a temporary database and starts a local server on an available port.
+These checks run the suite builder, homework grading and an exam in
+Chromium. They cover reopening JSON, restoring a draft and recovering a lost
+submission response. Each test uses a temporary database and starts a local
+server on an available port.
 
 ```bash
 pip install playwright

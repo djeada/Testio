@@ -14,11 +14,20 @@ Run `testio generate config.json -t python` and choose **advanced options** to
 set the comparison rule for each test. The choices are `exact`, `unordered`,
 `regex`, `ignore-whitespace` and `numeric`. For `numeric`, enter the largest
 absolute error you will accept. Press Enter to accept zero. Use `-n` to skip
-the prompts and generate a sample suite.
+the prompts and generate a sample suite. Noninteractive generation stops
+if the destination already exists. Use `-n --force` to replace that file.
 
 In the teacher workspace, open **Config**, select a language preset and set
 **Compare output** for each case. **Check** sends the current JSON to the
 server for validation. **Copy** and **Download** use the current preview.
+
+To revise a trusted suite, select **Open JSON**. The server validates the
+file without running programs or replacing the current practice suite.
+The builder displays the effective run command and comparison rule. It
+converts numeric lines to text and fills in default timeouts. If a file
+contains extra fields the form cannot preserve, the builder keeps the
+current draft intact and reports the unsupported fields. Download an edited
+copy before leaving the page.
 
 You can check one or more files on the command line without executing code.
 
@@ -38,7 +47,7 @@ missing timeouts. Invalid files stay unchanged.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `path` | yes | Program to test, relative to the config file. If it is a directory, every file in it is tested separately (one result per student/program). |
+| `path` | yes | Program to test, relative to the config file. If it is a directory, each file other than the suite itself is tested separately. |
 | `tests` | yes | List of test cases (see below). |
 | `command` | one of the three | Interpreter to run the program. Testio appends the program path, so `"python3"` runs `python3 <path>`. |
 | `run_command` | one of the three | Same as `command` and takes precedence over it. |
@@ -63,11 +72,19 @@ one of `python`, `python2`, `python3`, `node`, `nodejs`, `ruby`, `perl`, `java`,
 | `unordered` | `false` | Ignore line order and blank lines. Duplicate lines count. |
 | `interleaved` | `false` | For programs that prompt and read repeatedly. Input lines are supplied in order. |
 
+### Empty input and blank lines
+
+Use `[]` or `""` for immediate end of input. Each array entry supplies one
+line, even an empty entry at the end. Use `[""]` for one blank line and
+`["5", ""]` for a number followed by a blank line. In a string, the final
+newline terminates the current line. For example, `"5\n"` supplies one line
+and `"5\n\n"` supplies two. Standard and interleaved runs follow the same rule.
+
 ## Choose a comparison rule
 
 Each test defaults to **exact text**. Trailing newlines are ignored and
 other whitespace matters. The runner removes carriage returns from program
-output. A regex pattern is used as written.
+output and literal expectations. A regex pattern is used as written.
 
 Use the [square-root suite](../examples/flexible_matching) to try these
 rules with the same program.

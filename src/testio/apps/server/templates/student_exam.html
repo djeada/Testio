@@ -17,13 +17,17 @@
         <input id="student-id-input" maxlength="100" autocomplete="off" required aria-describedby="id-hint">
         <p class="muted" id="id-hint">The first time you test or submit, your ID is locked to this browser.</p>
 
-        <label for="code-editor">Your code</label>
-        <textarea id="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off"
-                  placeholder="Write or paste your program here" required></textarea>
+        <div id="draft">
+            <label for="code-editor">Your code</label>
+            <textarea id="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off"
+                      placeholder="Write or paste your program here" aria-describedby="draft-hint" required></textarea>
+            <p class="muted" id="draft-hint">Keep this tab open until you submit.</p>
+        </div>
         <p role="alert" id="exam-error"></p>
         <div class="toolbar">
             <p class="muted" role="status" id="exam-progress">You can submit a final answer only once.</p>
             <div class="actions">
+                <button id="retry-status-btn" class="action" hidden>Check submission</button>
                 <button id="test-code-btn" class="action">Test code</button>
                 <button id="submit-code-btn" class="action primary">Submit final answer</button>
             </div>

@@ -74,9 +74,13 @@ and the [examples](examples) for runnable suites with their expected results.
 | `testio validate config.json…` | Check configs without running them. Use `--strict` for extra warnings or `--fix` to normalise valid files in place. |
 | `testio batch config.json submissions/` | Grade every file in a directory. Choose `-f csv\|html\|json\|text`, `-o FILE` and `--parallel N`. |
 | `testio export config.json -f html\|md\|pdf\|all` | Print a problem sheet with each test's comparison rule. Use `--include-solutions` for the teacher copy. PDF needs `pip install 'testio[pdf]'`. |
-| `testio generate config.json -t python\|c\|java…` | Build a suite interactively. Choose advanced options to set matching per test, or use `-n` for a starter file. |
+| `testio generate config.json -t python\|c\|java…` | Build a suite interactively. Choose advanced options to set matching per test, or use `-n` for a starter file. Use `-n --force` to replace an existing config. |
 | `testio init homework1 -t homework\|exam\|lab -l python` | Scaffold an assignment directory. |
 | `testio student test solution.py config.json` | Student self-check with friendly output (`check`, `practice` also available). |
+
+Keep reports outside submission directories. Testio refuses to overwrite an
+input file with a report. Directory grading skips the suite file, and
+`batch` counts a repeated path just once.
 
 For a CI workflow with a test suite in `tests/config.json`, use these steps.
 
@@ -99,7 +103,8 @@ testio-server --mode teacher --host 127.0.0.1 --port 5000
 Open [the teacher workspace](http://127.0.0.1:5000/) to try these workflows.
 
 1. **Build a suite.** Select **New test suite**, choose a language preset and
-   add or duplicate tests. The JSON preview updates as you edit. **Check**
+   add or duplicate tests. Use **Open JSON** to edit an existing suite.
+   The JSON preview updates as you edit. **Check**
    validates the draft on the server without saving it or running a program.
    **Download** saves `config.json` on your computer.
 2. **Grade homework.** Choose the JSON file and one program per submission.
@@ -107,6 +112,7 @@ Open [the teacher workspace](http://127.0.0.1:5000/) to try these workflows.
    filters out perfect scores. Export the visible rows to CSV or print them.
 3. **Run an exam.** Start a session with a suite and share the student link.
    Students can test their code before submitting one final answer per ID.
+   Refreshing the same tab restores a draft or checks for a recorded grade.
    Open **Recent exams** to review scores, export CSV or end an active session.
 
 The local address works only on your computer. For a class, follow the

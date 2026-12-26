@@ -11,6 +11,7 @@
     color: inherit;
 }
 .student-exam input { max-width: 26rem; margin-bottom: 6px; }
+.student-exam #draft-hint { margin-top: 6px; }
 .student-exam #id-hint { margin-bottom: 22px; }
 .student-exam textarea {
     font: 15px/1.6 ui-monospace, Consolas, monospace;
