@@ -16,6 +16,7 @@ or gate a CI pipeline on the observable behaviour of a command-line program.
 - **Choose how each test compares output.** Require exact text, ignore whitespace, allow a numeric tolerance, match a regular expression or accept lines in any order.
 - **Catch failures in CI.** A passing test requires both a clean exit and matching output. Crashes, timeouts, excess output and build errors fail the run. Export JSON, JUnit XML or TAP reports.
 - **Grade a class.** Create assignments, print problem sheets, let students check their work and review homework or exam results.
+- **Introduce programming before reading.** Children plan hops, fix mistakes and discover loops in [Bunny Trail](#bunny-trail).
 
 ## Install
 
@@ -120,6 +121,26 @@ The local address works only on your computer. For a class, follow the
 workspace and exams. If you run a separate student server, set
 `TESTIO_STUDENT_BASE_URL` on the teacher server so exam links point to it.
 API documentation is available at `/docs`.
+
+### Bunny Trail
+
+Select the bunny on either home page or open [Bunny Trail](http://127.0.0.1:5000/play)
+on the local server. Children can play all 12 puzzles without reading, typing
+or signing in. The browser remembers which puzzles are unlocked on this device.
+The game never submits a program or records a grade.
+
+![Bunny Trail at the pond with two hops planned and a hand pointing to the next arrow](resources/bunny-trail.png)
+
+1. **Plan a path.** Tap the orange arrow, then the green triangle. Watch each
+   arrow light up as the bunny hops. Collect every carrot to earn a star.
+2. **Try a change.** Tap a planned hop to remove it or use the curved arrow
+   to undo the last one. The light bulb shows a hand pointing to the next step.
+3. **Spot a pattern.** In the last four puzzles, the purple looping arrows
+   run the same sequence twice. Ask the child to point to where the bunny will
+   land after the first pass, then after the second.
+
+Tap the map to revisit an unlocked puzzle. A keyboard also works. Use the
+arrow keys to add hops, Backspace to undo, R to toggle repeat and Enter to play.
 
 ### Docker
 
