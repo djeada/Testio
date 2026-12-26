@@ -66,15 +66,33 @@ def _use_color() -> bool:
     return sys.stdout.isatty()
 
 
+def point_label(weight: int, passed: bool | None = None) -> str:
+    """Show available points before grading, then earned and available points."""
+    label = "1 point" if weight == 1 else f"{weight} points"
+    return label if passed is None else f"{weight if passed else 0}/{label}"
+
+
+def score_text(score: float, weighted: bool) -> str:
+    """Retain both grade decimals when even a single point can matter."""
+    return f"{score:.2f}%" if weighted else f"{score:.1f}%"
+
+
 class ResultRenderer:
     """Renders the result of a comparison using a data-driven approach."""
 
-    def render(self, comparison_output_data: ComparisonOutputData, i: int) -> None:
+    def render(
+        self,
+        comparison_output_data: ComparisonOutputData,
+        i: int,
+        *,
+        show_points: bool = False,
+    ) -> None:
         """
         Renders the result of a comparison to stdout.
 
         :param comparison_output_data: The comparison data to render.
         :param i: The 1-based test index.
+        :param show_points: Show the value of this test in a weighted suite.
         :raises ValueError: If the comparison result is not recognised.
         """
         cfg = _RENDER_CONFIG.get(comparison_output_data.result)
@@ -84,7 +102,11 @@ class ResultRenderer:
             )
 
         color = _use_color()
-        lines = [cfg["color"] if color else "", f"#{i} {cfg['header']}"]
+        number = f"#{i}"
+        if show_points:
+            passed = comparison_output_data.result == ComparisonResult.MATCH
+            number += f" ({point_label(comparison_output_data.weight, passed)})"
+        lines = [cfg["color"] if color else "", f"{number} {cfg['header']}"]
 
         if cfg["show_input"]:
             lines.append(
@@ -128,12 +150,15 @@ class ResultRenderer:
 #     "total_tests": int,
 #     "passed_tests": int,
 #     "pass_rate": float,
+#     "score": float, "earned_points": int, "total_points": int,
 #     "tests": [{"input": str, "expected_output": str, "output": str,
-#                "error": str, "result_name": str, "result": str}, ...]
+#                "error": str, "result_name": str, "result": str, "weight": int}, ...]
 #   }
+# A missing weight is worth one point.
 # ``summary`` shape:
 #   {"files_tested": int, "total_tests": int, "passed": int, "failed": int,
-#    "pass_rate": float, "config_file": str}
+#    "pass_rate": float, "config_file": str, "score": float,
+#    "earned_points": int, "total_points": int}
 # ---------------------------------------------------------------------------
 
 

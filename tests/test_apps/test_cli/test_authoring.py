@@ -24,7 +24,7 @@ from testio.core.config_parser.parsers import validate_config_data
     ],
 )
 def test_generate_one_matching_mode(monkeypatch, choices, flags):
-    answers = iter(["", "  2.5  ", "", "0.5", "y", "y", *choices])
+    answers = iter(["", "  2.5  ", "", "0.5", "y", "y", *choices, ""])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     case = create_test_case_interactive()
     assert case == {
@@ -38,6 +38,16 @@ def test_generate_one_matching_mode(monkeypatch, choices, flags):
         validate_config_data({"path": "p.py", "command": "python3", "tests": [case]})
         == []
     )
+
+
+def test_generate_reprompts_for_whole_points_in_range(monkeypatch):
+    answers = iter(
+        ["", "ok", "", "", "y", "n", "regex", "0", "1.5", "bad", "10001", "3"]
+    )
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    case = create_test_case_interactive()
+    assert case["weight"] == 3
+    assert case["use_regex"]
 
 
 def test_generate_custom_prompts_for_valid_command_and_timeout(tmp_path, monkeypatch):
@@ -72,6 +82,7 @@ def test_export_preserves_lines_and_describes_matching(tmp_path, fmt):
                 "output": "a\n```\nb",
                 "ignore_whitespace": True,
                 "float_tolerance": None,
+                "weight": 4,
             },
         ],
     }
@@ -88,6 +99,10 @@ def test_export_preserves_lines_and_describes_matching(tmp_path, fmt):
 
     assert main([*args, "--include-solutions", "--no-include-inputs"]) == 0
     solutions = path.with_suffix("." + fmt).read_text()
+    for document in (sheet, solutions):
+        assert "Test Case 1 (1 point)" in document
+        assert "Test Case 2 (4 points)" in document
+        assert "Total points:" in document
     assert "0.5" in solutions
     assert "  text " not in solutions
     if fmt == "md":

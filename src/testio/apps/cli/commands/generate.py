@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from testio.apps.cli.output_paths import check_output_paths
+from testio.core.config_parser.data import MAX_WEIGHT
 from testio.core.config_parser.parsers import get_max_test_timeout, validate_config_data
 from testio.core.config_parser.templates import LANGUAGE_TEMPLATES
 from testio.core.execution.command_utils import validate_command_template
@@ -127,6 +128,17 @@ def _prompt_timeout() -> float:
         print(f"Enter a positive timeout of at most {limit:g} seconds.")
 
 
+def _prompt_weight() -> int:
+    while True:
+        try:
+            weight = int(prompt(f"Points for this test (1-{MAX_WEIGHT})", "1"))
+            if 1 <= weight <= MAX_WEIGHT:
+                return weight
+        except ValueError:
+            pass
+        print(f"Enter a whole number from 1 to {MAX_WEIGHT}.")
+
+
 def create_test_case_interactive() -> Dict[str, Any]:
     """Interactively create a single test case."""
     print("\n--- New Test Case ---")
@@ -140,6 +152,9 @@ def create_test_case_interactive() -> Dict[str, Any]:
         if prompt_yes_no("Is this an interactive (interleaved I/O) test?", False):
             test_case["interleaved"] = True
         test_case.update(_prompt_matching())
+        weight = _prompt_weight()
+        if weight != 1:
+            test_case["weight"] = weight
 
     return test_case
 

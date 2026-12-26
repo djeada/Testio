@@ -98,6 +98,9 @@ def validate_config(
             warnings.extend(validate_test_case(test, index, strict)["warnings"])
 
     info.append(f"Tests defined: {len(tests)}")
+    total_points = sum(int(t.get("weight", 1)) for t in tests)
+    if total_points != len(tests):
+        info.append(f"Total points: {total_points}")
     if data.get("compile_command"):
         info.append("Uses compilation")
     if any(t.get("interleaved") for t in tests):

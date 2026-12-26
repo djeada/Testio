@@ -30,6 +30,7 @@ def _write(config, **changes):
         ({"tests": 42}, "tests"),
         ({"tests": []}, "test cases"),
         ({"tests": [None]}, "tests[1]"),
+        ({"tests": [{"input": "", "output": "", "weight": 0}]}, "weight"),
         ({"tests": [{"input": 1, "output": None, "interleaved": True}]}, "input"),
         ({"tests": [{"input": "", "output": "", "timeout": 10**400}]}, "timeout"),
         ({"tests": [{"input": "", "output": "", "timeout": "long"}]}, "timeout"),
@@ -61,6 +62,7 @@ def test_fix_preserves_execution_data_metadata_and_permissions(tmp_path, capsys)
                 "input": [0, "x"],
                 "output": "value\t3.0",
                 "timeout": 0.3,
+                "weight": 3,
                 "float_tolerance": 0,
             },
         ],
@@ -77,6 +79,7 @@ def test_fix_preserves_execution_data_metadata_and_permissions(tmp_path, capsys)
     assert main(["validate", "--fix", str(config)]) == 0
     messages = capsys.readouterr().out
     assert "Normalized" in messages
+    assert "Total points: 4" in messages
     assert "whitespace-insensitive" in messages
     assert "absolute tolerance" in messages
     assert S_IMODE(config.stat().st_mode) == 0o640

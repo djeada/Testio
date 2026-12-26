@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from testio.apps.cli.output_paths import check_output_paths
+from testio.apps.cli.result_renderer import score_text
 from testio.core.config_parser.parsers import ConfigParser
 from testio.core.execution.data import (
     ComparisonResult,
@@ -21,6 +22,7 @@ from testio.core.execution.data import (
     ExecutionManagerInputData,
 )
 from testio.core.execution.manager import ExecutionManager
+from testio.core.execution.result_utils import Grade
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
@@ -90,7 +92,6 @@ def process_submission(
 
     total_tests = len(results)
     passed_tests = len([r for r in results if r.result == ComparisonResult.MATCH])
-    score = (passed_tests / total_tests * 100) if total_tests > 0 else 0
 
     return {
         "student_name": student_name,
@@ -98,7 +99,7 @@ def process_submission(
         "total_tests": total_tests,
         "passed_tests": passed_tests,
         "failed_tests": total_tests - passed_tests,
-        "score": round(score, 2),
+        **Grade.from_results(results).to_dict(),
         "test_results": [
             {
                 "input": r.input,
@@ -107,6 +108,7 @@ def process_submission(
                 "error": r.error,
                 "passed": r.result == ComparisonResult.MATCH,
                 "result_type": str(r.result),
+                **({"weight": r.weight} if r.weight != 1 else {}),
             }
             for r in results
         ],
@@ -147,30 +149,44 @@ def collect_submissions(
     return sorted(submissions, key=lambda x: x[0])
 
 
+def _show_points(results: List[Dict[str, Any]]) -> bool:
+    """Keep the original report columns for one-point suites and old results."""
+    return any(
+        r.get("total_points", r["total_tests"]) != r["total_tests"] for r in results
+    )
+
+
 def generate_text_report(results: List[Dict[str, Any]], summary: Dict[str, Any]) -> str:
     """Generate a text format report."""
+    weighted = _show_points(results)
+    width = 86 if weighted else 70
     lines = []
-    lines.append("=" * 70)
+    lines.append("=" * width)
     lines.append("BATCH TEST RESULTS")
-    lines.append("=" * 70)
+    lines.append("=" * width)
     lines.append(f"Generated: {summary['generated_at']}")
     lines.append(f"Config: {summary['config_file']}")
     lines.append("")
 
     # Summary table
-    lines.append("-" * 70)
-    lines.append(f"{'Student':<30} {'Score':>10} {'Passed':>10} {'Failed':>10}")
-    lines.append("-" * 70)
+    lines.append("-" * width)
+    header = f"{'Student':<30} {'Score':>10} {'Passed':>10} {'Failed':>10}"
+    lines.append(header + (f" {'Points':>15}" if weighted else ""))
+    lines.append("-" * width)
 
     for result in results:
-        lines.append(
+        row = (
             f"{result['student_name']:<30} "
-            f"{result['score']:>9.1f}% "
+            f"{score_text(result['score'], weighted):>10} "
             f"{result['passed_tests']:>10} "
             f"{result['failed_tests']:>10}"
         )
+        if weighted:
+            points = f"{result['earned_points']}/{result['total_points']}"
+            row += f" {points:>15}"
+        lines.append(row)
 
-    lines.append("-" * 70)
+    lines.append("-" * width)
     lines.append("")
     lines.append("SUMMARY")
     lines.append(f"  Total students: {summary['total_students']}")
@@ -178,7 +194,7 @@ def generate_text_report(results: List[Dict[str, Any]], summary: Dict[str, Any])
     lines.append(f"  Highest score: {summary['highest_score']:.2f}%")
     lines.append(f"  Lowest score: {summary['lowest_score']:.2f}%")
     lines.append(f"  Pass rate (>= 60%): {summary['pass_rate']:.2f}%")
-    lines.append("=" * 70)
+    lines.append("=" * width)
 
     return "\n".join(lines)
 
@@ -189,31 +205,34 @@ def generate_csv_report(results: List[Dict[str, Any]], summary: Dict[str, Any]) 
 
     output = io.StringIO()
     writer = csv.writer(output)
+    weighted = _show_points(results)
 
     # Header
-    writer.writerow(
-        [
-            "Student Name",
-            "File Path",
-            "Score (%)",
-            "Passed Tests",
-            "Failed Tests",
-            "Total Tests",
-        ]
-    )
+    header = [
+        "Student Name",
+        "File Path",
+        "Score (%)",
+        "Passed Tests",
+        "Failed Tests",
+        "Total Tests",
+    ]
+    if weighted:
+        header.extend(["Earned Points", "Total Points"])
+    writer.writerow(header)
 
     # Data rows
     for result in results:
-        writer.writerow(
-            [
-                result["student_name"],
-                result["file_path"],
-                result["score"],
-                result["passed_tests"],
-                result["failed_tests"],
-                result["total_tests"],
-            ]
-        )
+        row = [
+            result["student_name"],
+            result["file_path"],
+            result["score"],
+            result["passed_tests"],
+            result["failed_tests"],
+            result["total_tests"],
+        ]
+        if weighted:
+            row.extend([result["earned_points"], result["total_points"]])
+        writer.writerow(row)
 
     return output.getvalue()
 
@@ -250,7 +269,7 @@ def generate_html_report(results: List[Dict[str, Any]], summary: Dict[str, Any])
             <th>Score</th>
             <th>Passed</th>
             <th>Failed</th>
-            <th>Total</th>
+            <th>Total</th>{points_header}
         </tr>
         {rows}
     </table>
@@ -269,8 +288,14 @@ def generate_html_report(results: List[Dict[str, Any]], summary: Dict[str, Any])
 </html>
 """
 
+    weighted = _show_points(results)
     rows = []
     for result in results:
+        points = (
+            f'<td>{result["earned_points"]}/{result["total_points"]}</td>'
+            if weighted
+            else ""
+        )
         score_class = (
             "score-high"
             if result["score"] >= 80
@@ -279,10 +304,10 @@ def generate_html_report(results: List[Dict[str, Any]], summary: Dict[str, Any])
         rows.append(
             f'<tr class="{score_class}">'
             f'<td>{html_lib.escape(str(result["student_name"]))}</td>'
-            f'<td>{result["score"]:.1f}%</td>'
+            f'<td>{score_text(result["score"], weighted)}</td>'
             f'<td class="pass">{result["passed_tests"]}</td>'
             f'<td class="fail">{result["failed_tests"]}</td>'
-            f'<td>{result["total_tests"]}</td>'
+            f'<td>{result["total_tests"]}</td>{points}'
             f"</tr>"
         )
 
@@ -291,6 +316,7 @@ def generate_html_report(results: List[Dict[str, Any]], summary: Dict[str, Any])
         for key, value in summary.items()
     }
     return html.format(
+        points_header="<th>Points</th>" if weighted else "",
         rows="\n        ".join(rows),
         **escaped_summary,
     )
