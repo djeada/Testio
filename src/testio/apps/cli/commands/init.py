@@ -7,6 +7,8 @@ import argparse
 import json
 from pathlib import Path
 
+from testio.core.config_parser.parsers import get_max_test_timeout
+
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
     """Add the init command parser to the subparsers."""
@@ -367,12 +369,13 @@ def create_config(
 ) -> dict:
     """Generate configuration for the assignment."""
     lang_config = LANGUAGE_CONFIGS[language]
+    timeout = min(10, get_max_test_timeout())
 
     config = {
         "path": program_path,
         "tests": [
-            {"input": ["World"], "output": ["Hello, World!"], "timeout": 10},
-            {"input": ["Testio"], "output": ["Hello, Testio!"], "timeout": 10},
+            {"input": ["World"], "output": ["Hello, World!"], "timeout": timeout},
+            {"input": ["Testio"], "output": ["Hello, Testio!"], "timeout": timeout},
         ],
     }
 
