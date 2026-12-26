@@ -33,6 +33,7 @@ from testio.core.execution.data import (
 )
 from testio.core.execution.manager import ExecutionManager
 from testio.core.execution.queue import ExecutionPriority, get_execution_queue
+from testio.core.execution.result_utils import Grade
 from testio.core.execution.task_runner import run_single_test
 
 logger = logging.getLogger(__name__)
@@ -67,9 +68,12 @@ class SubmissionRun:
         return sum(1 for r in self.results if r.result == ComparisonResult.MATCH)
 
     @property
+    def grade(self) -> Grade:
+        return Grade.from_results(self.results)
+
+    @property
     def score(self) -> float:
-        total = self.total_tests
-        return round(self.passed_tests / total * 100, 2) if total else 0.0
+        return self.grade.score
 
 
 def _sanitize_stem(stem: str) -> str:
@@ -131,6 +135,7 @@ def _timeout_result(data: ExecutionManagerInputData) -> ComparisonOutputData:
         expected_output="\n".join(as_lines(data.output)),
         error="Execution did not finish in time.",
         result=ComparisonResult.TIMEOUT,
+        weight=data.weight,
     )
 
 

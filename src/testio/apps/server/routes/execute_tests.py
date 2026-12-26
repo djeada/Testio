@@ -32,6 +32,7 @@ from testio.core.execution.data import (
 )
 from testio.core.execution.manager import ExecutionManager
 from testio.core.execution.queue import ExecutionPriority
+from testio.core.execution.result_utils import Grade
 
 execute_tests_router: APIRouter = APIRouter()
 
@@ -158,4 +159,11 @@ async def execute_tests(request_data: ExecuteTestsRequest) -> Dict[str, Any]:
         json_response["total_tests"] += num_tests
         json_response["total_passed_tests"] += passed_tests
         json_response["results"].append(entry)
+    # Preserve the response contract for old one-point suites. Legacy
+    # databases can contain more than one file, so pool their points.
+    grade = Grade.from_stored(
+        test for entry in json_response["results"] for test in entry["tests"]
+    )
+    if grade.total_points != json_response["total_tests"]:
+        json_response.update(grade.to_dict())
     return json_response

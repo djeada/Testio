@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from testio.apps.server.auth import require_teacher_auth, teacher_page_redirect
 from testio.apps.server.uploads import parse_config_or_400
-from testio.core.config_parser.data import TestData
+from testio.core.config_parser.data import MAX_WEIGHT, TestData
 from testio.core.config_parser.parsers import (
     DEFAULT_TIMEOUT_SECONDS,
     get_max_test_timeout,
@@ -35,6 +35,7 @@ def config_generator_page(request: Request) -> Response:
             "mode": request.app.state.mode,
             "languages": LANGUAGE_TEMPLATES,
             "max_timeout": maximum,
+            "max_weight": MAX_WEIGHT,
             "timeout": min(DEFAULT_TIMEOUT_SECONDS, maximum),
         },
     )

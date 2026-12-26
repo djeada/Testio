@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from testio.apps.server.auth import require_teacher_auth
 from testio.apps.server.database.exam_sessions import ExamSessionsTable
-from testio.core.execution.result_utils import result_passed
+from testio.core.execution.result_utils import Grade, result_passed
 
 export_router: APIRouter = APIRouter(tags=["Export"])
 
@@ -44,7 +44,7 @@ async def export_session_results(
         submissions = exam_db.get_session_submissions(session_id)
 
         if format.lower() == ExportFormat.CSV:
-            return _export_as_csv(session_id, submissions)
+            return _export_as_csv(session_id, submissions, _weighted(session))
         else:
             return _export_as_json(session_id, session, submissions)
     finally:
@@ -97,13 +97,21 @@ def _summarize_test_results(test_results: List[Dict] | None) -> Dict[str, int]:
     :param test_results: List of test results
     :return: Summary dictionary with counts
     """
-    if not test_results:
-        return {"total": 0, "passed": 0, "failed": 0}
-
+    test_results = test_results or []
     total = len(test_results)
     passed = sum(1 for r in test_results if result_passed(r))
 
-    return {"total": total, "passed": passed, "failed": total - passed}
+    return {
+        "total": total,
+        "passed": passed,
+        "failed": total - passed,
+        **Grade.from_stored(test_results).points(),
+    }
+
+
+def _weighted(session: Dict[str, Any]) -> bool:
+    """Choose CSV columns once, including sessions without submissions."""
+    return any(t.get("weight", 1) != 1 for t in session["config_data"].get("tests", []))
 
 
 def _csv_id(value: str) -> str:
@@ -111,44 +119,44 @@ def _csv_id(value: str) -> str:
     return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
 
 
-def _export_as_csv(
-    session_id: str, submissions: List[Dict[str, Any]]
-) -> StreamingResponse:
-    """
-    Export submissions as CSV.
+def _csv_header(weighted: bool) -> list[str]:
+    columns = [
+        "Student ID",
+        "Score",
+        "Submitted At",
+        "Total Tests",
+        "Passed Tests",
+        "Failed Tests",
+    ]
+    if weighted:
+        columns.extend(["Earned Points", "Total Points"])
+    return columns
 
-    :param session_id: The session ID
-    :param submissions: List of submissions
-    :return: Streaming CSV response
-    """
+
+def _csv_row(sub: Dict[str, Any], weighted: bool) -> list[Any]:
+    summary = _summarize_test_results(sub.get("test_results"))
+    row = [
+        _csv_id(sub["student_id"]),
+        sub["score"],
+        sub["submitted_at"],
+        summary["total"],
+        summary["passed"],
+        summary["failed"],
+    ]
+    if weighted:
+        row.extend([summary["earned_points"], summary["total_points"]])
+    return row
+
+
+def _export_as_csv(
+    session_id: str, submissions: List[Dict[str, Any]], weighted: bool
+) -> StreamingResponse:
+    """Export a session, retaining the original columns for one-point suites."""
     output = io.StringIO()
     writer = csv.writer(output)
-
-    # Write header
-    writer.writerow(
-        [
-            "Student ID",
-            "Score",
-            "Submitted At",
-            "Total Tests",
-            "Passed Tests",
-            "Failed Tests",
-        ]
-    )
-
-    # Write data rows
+    writer.writerow(_csv_header(weighted))
     for sub in submissions:
-        test_summary = _summarize_test_results(sub.get("test_results"))
-        writer.writerow(
-            [
-                _csv_id(sub["student_id"]),
-                sub["score"],
-                sub["submitted_at"],
-                test_summary["total"],
-                test_summary["passed"],
-                test_summary["failed"],
-            ]
-        )
+        writer.writerow(_csv_row(sub, weighted))
 
     output.seek(0)
 
@@ -264,34 +272,12 @@ def _bulk_export_as_csv(
     """Build a CSV export with one row per student submission across all sessions."""
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(
-        [
-            "Session ID",
-            "Session Created",
-            "Student ID",
-            "Score",
-            "Submitted At",
-            "Total Tests",
-            "Passed Tests",
-            "Failed Tests",
-        ]
-    )
+    weighted = any(_weighted(session) for session in sessions)
+    writer.writerow(["Session ID", "Session Created", *_csv_header(weighted)])
     for session in sessions:
-        submissions = exam_db.get_session_submissions(session["session_id"])
-        for sub in submissions:
-            summary = _summarize_test_results(sub.get("test_results"))
-            writer.writerow(
-                [
-                    _csv_id(session["session_id"]),
-                    session["created_at"],
-                    _csv_id(sub["student_id"]),
-                    sub["score"],
-                    sub["submitted_at"],
-                    summary["total"],
-                    summary["passed"],
-                    summary["failed"],
-                ]
-            )
+        prefix = [_csv_id(session["session_id"]), session["created_at"]]
+        for sub in exam_db.get_session_submissions(session["session_id"]):
+            writer.writerow([*prefix, *_csv_row(sub, weighted)])
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),

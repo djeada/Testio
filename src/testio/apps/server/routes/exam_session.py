@@ -33,7 +33,7 @@ from testio.apps.server.validation import (
 from testio.core.config_parser.data import TestSuiteConfig
 from testio.core.config_parser.parsers import ConfigNotParsable, ConfigParser
 from testio.core.execution.queue import ExecutionPriority
-from testio.core.execution.result_utils import result_passed
+from testio.core.execution.result_utils import Grade, result_passed
 
 exam_session_router = APIRouter()
 student_exam_api_router = APIRouter()
@@ -86,7 +86,14 @@ class TestCodeRequest(_StudentRequest):
     student_token: Optional[str] = Field(default=None, max_length=200)
 
 
-class TestCodeResponse(BaseModel):
+class _ExamPoints(BaseModel):
+    """Only expose aggregate points for weighted exams."""
+
+    earned_points: Optional[int] = None
+    total_points: Optional[int] = None
+
+
+class TestCodeResponse(_ExamPoints):
     """Response model for testing student code."""
 
     test_results: List[Dict[str, Any]]
@@ -102,7 +109,7 @@ class SubmissionStatusRequest(_StudentRequest):
     student_token: str = Field(..., min_length=1, max_length=200)
 
 
-class SubmissionStatusResponse(BaseModel):
+class SubmissionStatusResponse(_ExamPoints):
     """A participant's own final result, if already submitted."""
 
     submitted: bool
@@ -118,7 +125,7 @@ class SubmitCodeRequest(SubmissionStatusRequest):
     code: str = Field(..., min_length=1, max_length=MAX_CODE_CHARS)
 
 
-class SubmitCodeResponse(BaseModel):
+class SubmitCodeResponse(_ExamPoints):
     """Response model for code submission."""
 
     success: bool
@@ -146,6 +153,10 @@ class PublicSessionResponse(BaseModel):
     created_at: str
     closed_at: Optional[str] = None
     total_tests: int
+
+
+def _exam_points(grade: Grade, total_tests: int) -> dict[str, int]:
+    return grade.points() if grade.total_points != total_tests else {}
 
 
 def _student_view(results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -281,7 +292,11 @@ async def join_exam_session(request: JoinSessionRequest) -> JoinSessionResponse:
     )
 
 
-@student_exam_api_router.post("/api/exam/test_code", response_model=TestCodeResponse)
+@student_exam_api_router.post(
+    "/api/exam/test_code",
+    response_model=TestCodeResponse,
+    response_model_exclude_unset=True,
+)
 async def test_student_code(request: TestCodeRequest) -> TestCodeResponse:
     """
     Test student code without submitting it (for practice).
@@ -300,11 +315,13 @@ async def test_student_code(request: TestCodeRequest) -> TestCodeResponse:
     run = await run_submission(
         _session_suite(session), request.code, priority=ExecutionPriority.HIGH
     )
+    grade = run.grade
     return TestCodeResponse(
         test_results=_student_view(run.test_results),
         total_tests=run.total_tests,
         passed_tests=run.passed_tests,
-        score=run.score,
+        score=grade.score,
+        **_exam_points(grade, run.total_tests),
         compile_error=run.compile_error or None,
     )
 
@@ -334,11 +351,14 @@ def submission_status(
         total_tests=len(results),
         passed_tests=sum(result_passed(test) for test in results),
         score=status["score"],
+        **_exam_points(Grade.from_stored(results), len(results)),
     )
 
 
 @student_exam_api_router.post(
-    "/api/exam/submit_code", response_model=SubmitCodeResponse
+    "/api/exam/submit_code",
+    response_model=SubmitCodeResponse,
+    response_model_exclude_unset=True,
 )
 async def submit_student_code(request: SubmitCodeRequest) -> SubmitCodeResponse:
     """
@@ -372,13 +392,14 @@ async def submit_student_code(request: SubmitCodeRequest) -> SubmitCodeResponse:
             _session_suite(session), request.code, priority=ExecutionPriority.NORMAL
         )
 
+        grade = run.grade
         try:
             stored = exam_db.submit_student_work(
                 request.session_id,
                 request.student_id,
                 request.code,
                 run.test_results,
-                run.score,
+                grade.score,
                 student_token=request.student_token,
             )
         except DuplicateSubmissionError:
@@ -404,7 +425,8 @@ async def submit_student_code(request: SubmitCodeRequest) -> SubmitCodeResponse:
             test_results=_student_view(run.test_results),
             total_tests=run.total_tests,
             passed_tests=run.passed_tests,
-            score=run.score,
+            score=grade.score,
+            **_exam_points(grade, run.total_tests),
             compile_error=run.compile_error or None,
         )
     finally:
