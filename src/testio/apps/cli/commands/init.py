@@ -350,10 +350,10 @@ expected output
 3. Submit your file
 
 ## Testing Your Solution
-You can test your solution using Testio:
+You can test your solution using Testio. From this directory, run:
 
 ```bash
-testio run config.json
+testio student test solution{lang_config['extension']} config.json
 ```
 
 ## Notes
