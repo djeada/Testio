@@ -20,6 +20,9 @@ from testio.core.config_parser.parsers import (
 )
 from testio.core.execution.data import as_input_lines, as_lines
 
+# Testio is not on PyPI, so the package name alone would fetch nothing, or a stranger's package.
+PDF_INSTALL = "pip install 'testio[pdf] @ git+https://github.com/djeada/Testio.git'"
+
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
     """Add the export command parser to the subparsers."""
@@ -408,7 +411,7 @@ def generate_pdf(
 
     print(
         "Note: PDF generation requires 'weasyprint' or 'pdfkit' package.\n"
-        "Install with: pip install 'testio[pdf]'\n"
+        f"Install with: {PDF_INSTALL}\n"
         "Falling back to HTML output."
     )
     return False
@@ -508,7 +511,7 @@ def execute(args: argparse.Namespace) -> int:
     if pdf_failed:
         print(
             "Export finished, but PDF output was not produced "
-            "(install the 'pdf' extra: pip install 'testio[pdf]').",
+            f"(install the 'pdf' extra: {PDF_INSTALL}).",
             file=sys.stderr,
         )
         return 1

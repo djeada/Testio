@@ -235,7 +235,7 @@ def test_export_escapes_html_and_can_hide_inputs(tmp_path):
     assert "a < b" not in (out / "config.md").read_text()
 
 
-def test_export_pdf_without_backend_fails_loudly(tmp_path):
+def test_export_pdf_without_backend_fails_loudly(tmp_path, capsys):
     try:
         import weasyprint  # noqa: F401
 
@@ -251,6 +251,9 @@ def test_export_pdf_without_backend_fails_loudly(tmp_path):
     config = _suite(tmp_path, [{"input": [], "output": []}])
     assert main(["export", str(config), "-f", "pdf", "-o", str(tmp_path / "o")]) == 1
     assert (tmp_path / "o" / "config.html").exists()
+    captured = capsys.readouterr()
+    for hint in (captured.out, captured.err):
+        assert "testio[pdf] @ git+https://github.com/djeada/Testio.git" in hint
 
 
 def test_validate_rejects_non_object_config(tmp_path):

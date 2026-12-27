@@ -75,7 +75,7 @@ and the [examples](examples) for runnable suites with their expected results.
 | `testio run config.json` | Run a suite. `-q` summary only, `-f json\|junitxml\|tap` machine-readable output, `-o FILE` write a report. |
 | `testio validate config.json…` | Check configs without running them. Use `--strict` for extra warnings or `--fix` to normalise valid files in place. |
 | `testio batch config.json submissions/` | Grade every file in a directory. Choose `-f csv\|html\|json\|text`, `-o FILE` and `--parallel N`. |
-| `testio export config.json -f html\|md\|pdf\|all` | Print a problem sheet with each test's comparison rule. Use `--include-solutions` for the teacher copy. PDF needs `pip install 'testio[pdf]'`. |
+| `testio export config.json -f html\|md\|pdf\|all` | Print a problem sheet with each test's comparison rule. Use `--include-solutions` for the teacher copy. PDF needs `pip install 'testio[pdf] @ git+https://github.com/djeada/Testio.git'`. |
 | `testio generate config.json -t python\|c\|java…` | Build a suite interactively. Choose advanced options to set matching per test, or use `-n` for a starter file. Use `-n --force` to replace an existing config. |
 | `testio init homework1 -t homework\|exam\|lab -l python` | Scaffold an assignment directory. |
 | `testio student test solution.py config.json` | Student self-check with friendly output (`check`, `practice` also available). |
