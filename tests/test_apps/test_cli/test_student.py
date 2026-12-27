@@ -132,3 +132,41 @@ def test_run_tests_compiles_c_submission(tmp_path):
     results = run_tests(source, config, tmp_path / "config.json")
 
     assert results["passed_tests"] == results["total_tests"] == 1
+
+
+@pytest.mark.parametrize(
+    "outcome, valid, errors",
+    [
+        (subprocess.CompletedProcess([], 0, "", ""), True, []),
+        (subprocess.CompletedProcess([], 1, "", "bad code"), False, ["bad code"]),
+        (
+            subprocess.TimeoutExpired("javac", 30),
+            False,
+            ["Compilation/syntax check timed out"],
+        ),
+    ],
+    ids=["success", "compiler-failure", "exception"],
+)
+def test_student_check_cleans_up_java_output(tmp_path, outcome, valid, errors):
+    source = tmp_path / "Main.java"
+    source.write_text("class Main {}")
+    seen = []
+
+    def fake_javac(command, **kwargs):
+        out_dir = Path(command[command.index("-d") + 1])
+        seen.append((out_dir, out_dir.is_dir()))
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    with patch("subprocess.run", side_effect=fake_javac):
+        results = [student.check_syntax(source, "java") for _ in range(2)]
+
+    for result in results:
+        assert result["valid"] is valid
+        assert result["errors"] == errors
+    for out_dir, existed in seen:
+        assert existed
+        assert not out_dir.exists()
+    assert seen[0][0] != seen[1][0]
+    assert source.read_text() == "class Main {}"

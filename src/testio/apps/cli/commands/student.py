@@ -183,12 +183,14 @@ def check_syntax(file_path: Path, language: str) -> Dict[str, Any]:
 
         elif language == "java":
             # Compile to check syntax
-            proc = subprocess.run(
-                ["javac", "-d", tempfile.gettempdir(), str(file_path)],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
+            with tempfile.TemporaryDirectory() as tmpdir:
+                proc = subprocess.run(
+                    ["javac", "-d", tmpdir, str(file_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+
             if proc.returncode != 0:
                 result["valid"] = False
                 result["errors"].append(proc.stderr.strip())
