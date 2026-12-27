@@ -148,6 +148,20 @@ def test_run_junit_and_tap_reports(tmp_path):
     assert tap.read_text().startswith("TAP version 13")
 
 
+def test_junit_report_escapes_xml_invalid_characters(tmp_path):
+    config = _suite(
+        tmp_path,
+        [{"input": [], "output": ["expected\x00 <text> & é"]}],
+        "print('\\x1b[31mactual & é')",
+    )
+    report = tmp_path / "out.xml"
+    assert main(["run", str(config), "-f", "junitxml", "-o", str(report)]) == 1
+    failure = ET.parse(report).find(".//failure")
+    assert failure is not None
+    assert "expected\\x00 <text> & é" in failure.text
+    assert "\\x1b[31mactual & é" in failure.text
+
+
 def test_console_output_has_no_ansi_when_not_a_tty(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv("FORCE_COLOR", raising=False)
     config = _suite(tmp_path, [{"input": ["a"], "output": ["b"]}])
