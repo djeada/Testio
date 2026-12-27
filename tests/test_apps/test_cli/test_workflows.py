@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -69,6 +71,29 @@ def test_init_scaffold_solution_passes(in_tmp, language):
     config_path.write_text(json.dumps(config))
     os.chdir(in_tmp / "hw")
     assert main(["run", "config.json", "-q"]) == 0
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_init_readme_self_check_command_passes(in_tmp, capsys, language):
+    """The README's command must test a solution in the assignment root."""
+    if shutil.which(TOOLCHAIN[language]) is None:
+        pytest.skip(f"{TOOLCHAIN[language]} not installed")
+
+    assert main(["init", "hw", "-l", language, "--with-solution"]) == 0
+    assignment = in_tmp / "hw"
+    solution = next((assignment / "solution").iterdir())
+    shutil.copy(solution, assignment)
+
+    readme = (assignment / "README.md").read_text()
+    (command,) = re.findall(r"```bash\n(.+)\n```", readme)
+    assert command == f"testio student test {solution.name} config.json"
+
+    os.chdir(assignment)
+    capsys.readouterr()
+    assert main(shlex.split(command)[1:]) == 0
+    assert "Passed: 2/2" in capsys.readouterr().out
+    assert json.loads(Path("config.json").read_text())["path"] == "submissions/"
+    assert list(Path("submissions").iterdir()) == []
 
 
 def test_go_student_template_compiles(in_tmp):
