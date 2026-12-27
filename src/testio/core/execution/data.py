@@ -202,6 +202,7 @@ class ExecutionManagerFactory:
     ) -> Dict[str, List[ExecutionManagerInputData]]:
         """
         Process files by compiling (if needed) and creating execution manager data.
+        Hidden files inside a directory are skipped.
 
         :param test_suite_config: The TestSuiteConfig object
         :param path: Path to file or directory to process
@@ -211,6 +212,8 @@ class ExecutionManagerFactory:
         if Path(path).is_dir():
             file_data_dict = {}
             for file in sorted(Path(path).glob("*")):
+                if file.name.startswith("."):
+                    continue
                 if file.is_file() and not (config_file and file.samefile(config_file)):
                     file_data_dict[str(file)] = ExecutionManagerFactory.build_for_file(
                         test_suite_config, str(file)

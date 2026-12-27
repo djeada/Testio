@@ -84,3 +84,26 @@ def test_run_skips_its_own_suite_when_grading_a_directory(tmp_path):
     config.write_text(json.dumps(suite))
     (tmp_path / "alias.json").hardlink_to(config)
     assert main(["run", str(config), "-q"]) == 0
+
+
+def test_run_skips_hidden_files_when_grading_a_directory(tmp_path, capsys):
+    config, program = _suite(tmp_path)
+    submissions = tmp_path / "submissions"
+    submissions.mkdir()
+    program.rename(submissions / program.name)
+    (submissions / ".gitkeep").touch()
+    suite = json.loads(config.read_text())
+    suite["path"] = submissions.name
+    config.write_text(json.dumps(suite))
+    assert main(["run", str(config)]) == 0
+    assert ".gitkeep" not in capsys.readouterr().out
+
+
+def test_run_grades_a_hidden_file_named_in_the_suite(tmp_path, capsys):
+    config, program = _suite(tmp_path)
+    hidden = program.rename(tmp_path / ".alice.py")
+    suite = json.loads(config.read_text())
+    suite["path"] = hidden.name
+    config.write_text(json.dumps(suite))
+    assert main(["run", str(config)]) == 0
+    assert hidden.name in capsys.readouterr().out
