@@ -56,6 +56,55 @@ def test_report_cannot_replace_input(tmp_path, capsys, command, alias):
     assert [config.read_bytes(), program.read_bytes()] == inputs
 
 
+@pytest.mark.parametrize("command", ["run", "batch"])
+def test_missing_report_parent_stops_before_tests(
+    tmp_path, capsys, monkeypatch, command
+):
+    config, program = _suite(tmp_path / "suite")
+    output = tmp_path / "missing" / "report.json"
+
+    def unexpected_executor(*args, **kwargs):
+        pytest.fail("Report destination must be checked before any tests run.")
+
+    monkeypatch.setattr(
+        f"testio.apps.cli.commands.{command}.ProcessPoolExecutor", unexpected_executor
+    )
+    args = [command, str(config), "-f", "json", "-o", str(output)]
+    if command == "batch":
+        args.append(str(program))
+    assert main(args) == 1
+    captured = capsys.readouterr()
+    assert str(output.parent) in captured.err
+    assert len(captured.err.strip().splitlines()) == 1
+    assert not output.parent.exists()
+
+
+@pytest.mark.parametrize("command", ["run", "batch"])
+@pytest.mark.parametrize("bare_name", [True, False])
+def test_report_existing_parent_works(tmp_path, monkeypatch, command, bare_name):
+    config, program = _suite(tmp_path / "suite")
+    monkeypatch.chdir(tmp_path)
+    if bare_name:
+        output = tmp_path / "report.json"
+        output_arg = output.name
+    else:
+        output = tmp_path / "reports" / "report.json"
+        output.parent.mkdir()
+        output_arg = str(output)
+    args = [command, str(config), "-f", "json", "-o", output_arg]
+    if command == "batch":
+        args.append(str(program))
+    assert main(args) == 0
+    assert json.loads(output.read_text())
+
+
+def test_export_still_creates_output_folder(tmp_path):
+    config, _ = _suite(tmp_path / "suite")
+    output = tmp_path / "new-folder"
+    assert main(["export", str(config), "-f", "md", "-o", str(output)]) == 0
+    assert (output / "config.md").is_file()
+
+
 def test_export_detects_collisions_before_writing(tmp_path, capsys):
     first, _ = _suite(tmp_path / "first")
     second, _ = _suite(tmp_path / "second")
