@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from testio.apps.cli.commands import student
 
 
@@ -17,31 +19,43 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def test_student_check_accepts_javascript_aliases():
-    """Test that JavaScript aliases are accepted by the parser."""
-    parser = build_parser()
+@pytest.mark.parametrize(
+    "filename, options",
+    [
+        ("solution", ["--language", "nodejs"]),
+        ("solution", ["-l", "nodejs"]),
+        ("solution", ["--language", "js"]),
+        ("solution", ["-l", "js"]),
+        ("solution", ["--language", "javascript"]),
+        ("solution", ["-l", "javascript"]),
+        ("solution.js", ["--language", "auto"]),
+        ("solution.js", ["-l", "auto"]),
+        ("solution.js", []),
+    ],
+)
+def test_student_check_runs_node(tmp_path, filename, options):
+    path = tmp_path / filename
+    path.write_text("const answer = 42;")
+    args = build_parser().parse_args(["student", "check", str(path), *options])
 
-    js_args = parser.parse_args(
-        [
-            "student",
-            "check",
-            "solution.js",
-            "--language",
-            "javascript",
-        ]
-    )
-    short_args = parser.parse_args(
-        [
-            "student",
-            "check",
-            "solution.js",
-            "--language",
-            "js",
-        ]
+    with patch("subprocess.run") as run_mock:
+        run_mock.return_value = subprocess.CompletedProcess([], 0, "", "")
+        assert args.func(args) == 0
+
+    run_mock.assert_called_once_with(
+        ["node", "--check", str(path)],
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
 
-    assert js_args.language == "javascript"
-    assert short_args.language == "js"
+
+@pytest.mark.parametrize("flag", ["--language", "-l"])
+def test_student_check_rejects_unknown_language(flag, capsys):
+    with pytest.raises(SystemExit) as exc:
+        build_parser().parse_args(["student", "check", "solution.js", flag, "unknown"])
+    assert exc.value.code == 2
+    assert "unknown" in capsys.readouterr().err
 
 
 def test_check_syntax_uses_current_python_executable():
@@ -101,8 +115,6 @@ def test_student_check_runs_ruby_syntax_check():
 def test_run_tests_compiles_c_submission(tmp_path):
     """`student test` must honour compile_command (C, C++, Rust, ...)."""
     import shutil
-
-    import pytest
 
     from testio.apps.cli.commands.student import run_tests
 

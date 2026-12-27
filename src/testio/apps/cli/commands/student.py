@@ -81,6 +81,7 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         "-l",
         type=str,
         choices=[
+            "auto",
             "python",
             "c",
             "cpp",
@@ -89,6 +90,7 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
             "rust",
             "javascript",
             "js",
+            "nodejs",
             "ruby",
         ],
         help="Programming language (auto-detected if not specified)",
@@ -401,8 +403,9 @@ def execute_check(args: argparse.Namespace) -> int:
         print(f"Error: File '{submission_path}' not found.")
         return 1
 
-    # Detect language
-    language = args.language or detect_language(submission_path)
+    language = args.language
+    if language in (None, "auto"):
+        language = detect_language(submission_path)
     if not language:
         print("Error: Could not detect language. Please specify with --language")
         return 1
