@@ -79,6 +79,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     
     async function runTests() {
+        // Keyboard shortcuts can call this even while the button is disabled.
+        if (testCodeBtn.disabled) return;
+
         // Get code from CodeMirror or plain textarea
         const code = useCodeMirror ? codeEditor.getValue().trim() : textarea.value.trim();
         

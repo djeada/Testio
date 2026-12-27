@@ -46,6 +46,75 @@ def browser():
             chromium.close()
 
 
+@pytest.mark.parametrize("outcome", ["success", "server-error", "network-error"])
+def test_practice_shortcut_waits_for_pending_request(site, browser, outcome):
+    page = browser.new_page(base_url=site)
+    page.route(
+        "**/*",
+        lambda route: (
+            route.continue_()
+            if route.request.url.startswith(f"{site}/")
+            else route.abort()
+        ),
+    )
+    page.add_init_script("""
+        window.practiceCalls = 0;
+        const fetchRequest = window.fetch;
+        window.fetch = (url, options) => {
+            if (url === '/execute_tests') window.practiceCalls++;
+            return fetchRequest(url, options);
+        };
+        """)
+    pending = []
+    page.route("**/execute_tests", pending.append)
+    page.route(
+        "**/student_submission",
+        lambda route: route.fulfill(
+            json={
+                "message": "Synthetic submission received",
+                "submission_id": "practice-regression",
+                "submitted_at": "2026-01-01T00:00:00Z",
+            }
+        ),
+    )
+    page.goto("/student")
+    page.fill("#code-editor", "print('fixture')")
+    page.fill("#student-name", "Test Student")
+    page.fill("#problem-description", "Exercise fixture")
+
+    run_button = page.locator("#test-code-btn")
+    with page.expect_request("**/execute_tests"):
+        run_button.click()
+    expect(run_button).to_be_disabled()
+    for shortcut in ("Control+Enter", "Meta+Enter"):
+        page.locator("#code-editor").press(shortcut)
+    assert page.evaluate("window.practiceCalls") == 1
+    assert len(pending) == 1
+
+    page.click("#submit-code-btn")
+    expect(page.locator("#submission-status")).to_contain_text(
+        "Synthetic submission received"
+    )
+    expect(run_button).to_be_disabled()
+
+    success = {"total_tests": 1, "total_passed_tests": 1}
+    if outcome == "success":
+        pending[0].fulfill(json=success)
+    elif outcome == "server-error":
+        pending[0].fulfill(status=500, json={"detail": "Synthetic practice error"})
+    else:
+        pending[0].abort("failed")
+    expect(run_button).to_be_enabled()
+
+    with page.expect_request("**/execute_tests"):
+        page.locator("#code-editor").press("Control+Enter")
+    assert page.evaluate("window.practiceCalls") == 2
+    pending[1].fulfill(json=success)
+    expect(page.locator("#feedback-area")).to_contain_text("100%")
+    expect(run_button).to_be_enabled()
+    page.close()
+
+
 def test_download_grade_and_submit(site, browser, tmp_path):
     # Separate browser contexts ensure the student never sees the teacher cookie.
     page = browser.new_page(base_url=site)
