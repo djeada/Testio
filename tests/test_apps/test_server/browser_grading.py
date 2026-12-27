@@ -273,3 +273,69 @@ def test_weighted_grades_across_workspaces(site, browser, tmp_path):
     assert student.evaluate("document.documentElement.scrollWidth <= innerWidth")
     teacher.click("#refresh-btn")
     expect(teacher.locator("#results")).to_contain_text("75.00% · 3 / 4 points")
+
+
+def _expect_theme(page, dark):
+    expect(page.locator("html")).to_have_attribute(
+        "data-theme", "dark" if dark else "light"
+    )
+    expect(page.locator("#theme-toggle")).to_have_attribute(
+        "aria-pressed", str(dark).lower()
+    )
+
+
+def _change_system_theme(page, color_scheme):
+    # Wait for the browser's media-query change event before checking the menu.
+    page.evaluate("""() => {
+            window.themeChange = new Promise(resolve => {
+                window.matchMedia('(prefers-color-scheme: dark)')
+                    .addEventListener('change', () => resolve(), {once: true});
+            });
+        }""")
+    page.emulate_media(color_scheme=color_scheme)
+    page.evaluate("window.themeChange")
+
+
+def test_theme_follows_system_until_user_toggles(site, browser):
+    page = browser.new_page(base_url=site, color_scheme="light")
+    page.goto("/")
+    _expect_theme(page, False)
+    _change_system_theme(page, "dark")
+    _expect_theme(page, True)
+    _change_system_theme(page, "light")
+    _expect_theme(page, False)
+    assert page.evaluate("localStorage.getItem('testio-theme')") is None
+
+    page.click("#theme-toggle")
+    _expect_theme(page, True)
+    _change_system_theme(page, "dark")
+    _change_system_theme(page, "light")
+    _expect_theme(page, True)
+
+    # The saved choice also takes priority on a subsequent page load.
+    page.reload()
+    _expect_theme(page, True)
+    _change_system_theme(page, "dark")
+    _change_system_theme(page, "light")
+    _expect_theme(page, True)
+    page.close()
+
+
+def test_theme_keyboard_choice_survives_system_change_without_storage(site, browser):
+    page = browser.new_page(base_url=site, color_scheme="light")
+    page.add_init_script("""Object.defineProperty(window, 'localStorage', {get() {
+            throw new DOMException('Storage unavailable', 'SecurityError');
+        }});""")
+    page.goto("/")
+    _expect_theme(page, False)
+    _change_system_theme(page, "dark")
+    _expect_theme(page, True)
+    _change_system_theme(page, "light")
+    _expect_theme(page, False)
+
+    page.keyboard.press("Control+Shift+T")
+    _expect_theme(page, True)
+    _change_system_theme(page, "dark")
+    _change_system_theme(page, "light")
+    _expect_theme(page, True)
+    page.close()
