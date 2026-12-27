@@ -5,14 +5,23 @@ function setTheme(dark) {
     toggle.setAttribute('aria-pressed', String(dark));
 }
 
-let preferred = window.matchMedia('(prefers-color-scheme: dark)').matches;
+const systemPreference = window.matchMedia('(prefers-color-scheme: dark)');
+let preferred = systemPreference.matches;
+let explicitTheme = false;
 try {
     const saved = localStorage.getItem('testio-theme');
-    if (saved) preferred = saved === 'dark';
+    if (saved) {
+        preferred = saved === 'dark';
+        explicitTheme = true;
+    }
 } catch { /* Storage is optional. */ }
 setTheme(preferred);
+systemPreference.addEventListener('change', event => {
+    if (!explicitTheme) setTheme(event.matches);
+});
 
 function toggleTheme() {
+    explicitTheme = true;
     setTheme(document.documentElement.dataset.theme !== 'dark');
     try {
         localStorage.setItem('testio-theme', document.documentElement.dataset.theme);
