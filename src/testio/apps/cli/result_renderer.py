@@ -11,6 +11,7 @@ is not ``console``.
 
 import json
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 from io import StringIO
@@ -169,6 +170,17 @@ def render_json_report(
     return json.dumps({"summary": summary, "results": all_results}, indent=2)
 
 
+# XML 1.0 cannot serialize these characters even as numeric references.
+_XML_INVALID = re.compile(
+    r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]"
+)
+
+
+def _xml_safe(text: str) -> str:
+    """Keep forbidden characters visible as escapes in JUnit diagnostics."""
+    return _XML_INVALID.sub(lambda match: ascii(match[0])[1:-1], text)
+
+
 def render_junitxml_report(
     all_results: List[Dict[str, Any]], summary: Dict[str, Any]
 ) -> str:
@@ -194,7 +206,7 @@ def render_junitxml_report(
             testsuites,
             "testsuite",
             {
-                "name": file_result["file"],
+                "name": _xml_safe(file_result["file"]),
                 "tests": str(file_result["total_tests"]),
                 "failures": str(file_failures),
                 "errors": "0",
@@ -208,7 +220,7 @@ def render_junitxml_report(
                 "testcase",
                 {
                     "name": f"Test #{i + 1}",
-                    "classname": classname,
+                    "classname": _xml_safe(classname),
                     "time": "0",
                 },
             )
@@ -216,7 +228,7 @@ def render_junitxml_report(
                 failure = ET.SubElement(
                     tc,
                     "failure",
-                    {"message": test.get("result_name", "FAILED")},
+                    {"message": _xml_safe(test.get("result_name", "FAILED"))},
                 )
                 failure.text = (
                     f"Expected:\n{test.get('expected_output', '')}\n"
@@ -224,6 +236,7 @@ def render_junitxml_report(
                 )
                 if test.get("error"):
                     failure.text += f"\nError:\n{test['error']}"
+                failure.text = _xml_safe(failure.text)
 
     ET.indent(testsuites)
     buf = StringIO()
