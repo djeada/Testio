@@ -1,0 +1,7 @@
+{
+  "command": "python3",
+  "path": "program.py",
+  "tests": [
+    { "input": [], "output": ["apple", "apple", "pear"], "unordered": true }
+  ]
+}
