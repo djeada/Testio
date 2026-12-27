@@ -1,5 +1,6 @@
 """Tests for the application mode separation (student vs teacher)."""
 
+import re
 import sys
 
 sys.path.append(".")
@@ -84,15 +85,29 @@ class TestApplicationModes:
         # Should return 404 as the route is not registered
         assert response.status_code == 404
 
-    def test_student_mode_has_student_page(self, student_client):
-        """Test that student mode has access to student workspace."""
-        response = student_client.get("/student")
+    @pytest.mark.parametrize("client", ["student_client", "teacher_client"])
+    @pytest.mark.parametrize(
+        "tag, field_id, limit, help_id",
+        [
+            ("input", "student-name", 200, "student-name-help"),
+            ("textarea", "problem-description", 10_000, "problem-desc-help"),
+        ],
+    )
+    def test_student_page_field_limits(
+        self, request, client, tag, field_id, limit, help_id
+    ):
+        response = request.getfixturevalue(client).get("/student")
         assert response.status_code == 200
+        field = re.search(rf'<{tag}\b[^>]*\bid="{field_id}"[^>]*>', response.text)
+        assert field
+        assert f'maxlength="{limit}"' in field.group()
+        assert f'aria-describedby="{help_id}"' in field.group()
 
-    def test_teacher_mode_has_student_page(self, teacher_client):
-        """Test that teacher mode can preview student page."""
-        response = teacher_client.get("/student")
-        assert response.status_code == 200
+        hints = re.findall(
+            rf'<small\b[^>]*\bid="{help_id}"[^>]*>([^<]*)</small>', response.text
+        )
+        assert len(hints) == 1
+        assert f"{limit:,} characters" in hints[0]
 
     def test_student_mode_has_execute_tests(self, student_client):
         """Test that student mode has access to execute tests API."""
