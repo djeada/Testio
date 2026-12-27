@@ -56,6 +56,12 @@
     font-size: 0.95rem;
 }
 
+.form-help {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
+}
+
 .form-input,
 .form-textarea {
     width: 100%;

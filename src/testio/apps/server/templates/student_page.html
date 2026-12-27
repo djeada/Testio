@@ -23,16 +23,18 @@
         <div class="editor-panel">
             <div class="panel-section">
                 <label for="student-name" class="form-label">👤 Your Name:</label>
-                <input type="text" id="student-name" class="form-input" placeholder="Enter your name" autocomplete="name" aria-required="true" />
+                <input type="text" id="student-name" class="form-input" placeholder="Enter your name"
+                    autocomplete="name" aria-required="true" maxlength="200" aria-describedby="student-name-help" />
+                <small id="student-name-help" class="form-help">Up to 200 characters.</small>
             </div>
 
             <div class="panel-section">
                 <label for="problem-description" class="form-label">📝 Problem Description:</label>
-                <textarea id="problem-description" class="form-textarea" 
+                <textarea id="problem-description" class="form-textarea" maxlength="10000"
                     placeholder="Describe the problem your code solves (e.g., 'Write a program that calculates the sum of two numbers')"
                     aria-describedby="problem-desc-help"></textarea>
-                <small id="problem-desc-help" class="form-help" style="color: var(--color-accent); font-size: 0.8rem; margin-top: 0.25rem; display: block;">
-                    Briefly explain what your program does
+                <small id="problem-desc-help" class="form-help">
+                    Briefly explain what your program does in up to 10,000 characters.
                 </small>
             </div>
 
