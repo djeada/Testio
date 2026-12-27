@@ -70,7 +70,7 @@ one of `python`, `python2`, `python3`, `node`, `nodejs`, `ruby`, `perl`, `java`,
 | `ignore_whitespace` | `false` | Compare whitespace-separated tokens in order. |
 | `float_tolerance` | `null` | Allow a finite, non-negative absolute error for each numeric token. This also ignores whitespace differences. |
 | `use_regex` | `false` | `output` is a regular expression that must match the **entire** output. |
-| `unordered` | `false` | Ignore line order and blank lines. Duplicate lines count. |
+| `unordered` | `false` | Ignore line order and blank lines. [Duplicate lines count](../examples/unordered_output). |
 | `interleaved` | `false` | For programs that prompt and read repeatedly. Input lines are supplied in order. |
 
 ### Empty input and blank lines

@@ -32,6 +32,7 @@ CASES = [
     ("ruby_hello_world/config.json", 0, "ruby"),
     ("single_input/config.json", 0, None),
     ("timeout_exceeded/config.json", 1, None),
+    ("unordered_output/config.json", 0, None),
     ("weighted_grading/config.json", 0, None),
 ]
 
