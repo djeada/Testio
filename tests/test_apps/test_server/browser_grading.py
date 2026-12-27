@@ -115,6 +115,59 @@ def test_practice_shortcut_waits_for_pending_request(site, browser, outcome):
     page.close()
 
 
+def test_practice_page_explains_why_a_test_failed(site, browser):
+    def result(result_name, output="", error=""):
+        return {
+            "expected_output": "ok",
+            "output": output,
+            "error": error,
+            "result_name": result_name,
+        }
+
+    tests = [
+        result("MATCH", output="ok"),
+        result("MISMATCH", output="wrong"),
+        result("EXECUTION_ERROR", "partial", "ValueError: <b>boom</b>"),
+        result("TIMEOUT", error="Execution did not finish in time."),
+    ]
+    page = browser.new_page(base_url=site)
+    page.route("https://cdnjs.cloudflare.com/**", lambda route: route.abort())
+    page.route(
+        "**/execute_tests",
+        lambda route: route.fulfill(
+            json={
+                "total_tests": len(tests),
+                "total_passed_tests": 1,
+                "results": [{"tests": tests}],
+            }
+        ),
+    )
+    page.goto("/student")
+    page.fill("#code-editor", "print('fixture')")
+    page.click("#test-code-btn")
+
+    results = page.locator("#feedback-area .test-result")
+    expect(results.locator(".test-header")).to_contain_text(
+        [
+            "Test 1: Passed",
+            "Test 2: Failed",
+            "Test 3: Runtime error",
+            "Test 4: Timed out",
+        ]
+    )
+    for index in (0, 1):
+        expect(results.nth(index)).not_to_contain_text("Error:")
+    # The program's output stays visible and the error is shown as plain text.
+    expect(results.nth(2).locator(".test-output")).to_have_text(
+        ["ok", "partial", "ValueError: <b>boom</b>"]
+    )
+    expect(results.nth(2).locator("b")).to_have_count(0)
+    expect(results.nth(3).locator(".test-output").last).to_have_text(
+        "Execution did not finish in time."
+    )
+    page.close()
+
+
 def test_download_grade_and_submit(site, browser, tmp_path):
     # Separate browser contexts ensure the student never sees the teacher cookie.
     page = browser.new_page(base_url=site)

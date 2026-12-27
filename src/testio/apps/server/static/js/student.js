@@ -225,7 +225,10 @@ function displayTestResults(results) {
                     const resultName = test.result_name || test.result;
                     const isPassed = resultName === 'MATCH' || resultName === 'ComparisonResult.MATCH';
                     const statusIcon = isPassed ? '✅' : '❌';
-                    const statusText = isPassed ? 'Passed' : 'Failed';
+                    const statusText = isPassed ? 'Passed' : describeFailure(resultName);
+                    const errorDetails = test.error ? `
+                                <div><strong>Error:</strong></div>
+                                <div class="test-output">${escapeHtml(test.error)}</div>` : '';
                     const statusClass = isPassed ? 'passed' : 'failed';
 
                     html += `
@@ -238,7 +241,7 @@ function displayTestResults(results) {
                                 <div><strong>Expected Output:</strong></div>
                                 <div class="test-output">${escapeHtml(test.expected_output || 'N/A')}</div>
                                 <div><strong>Your Output:</strong></div>
-                                <div class="test-output">${escapeHtml(test.output || 'N/A')}</div>
+                                <div class="test-output">${escapeHtml(test.output || 'N/A')}</div>${errorDetails}
                             </div>
                         </div>
                     `;
@@ -273,6 +276,13 @@ function displayTestResults(results) {
     }
 
     feedbackArea.innerHTML = html;
+}
+
+function describeFailure(resultName) {
+    const name = String(resultName || '');
+    if (name.includes('TIMEOUT')) return 'Timed out';
+    if (name.includes('EXECUTION_ERROR')) return 'Runtime error';
+    return 'Failed';
 }
 
 function showError(message) {
