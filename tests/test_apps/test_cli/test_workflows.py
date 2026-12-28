@@ -162,6 +162,25 @@ def test_junit_report_escapes_xml_invalid_characters(tmp_path):
     assert "\\x1b[31mactual & é" in failure.text
 
 
+def test_tap_diagnostics_preserve_quoted_output(tmp_path):
+    expected = 'He said "don\'t"'
+    actual = 'It\'s "different"\n\x1b[31m\x85🙂'
+    error = 'Warning: "can\'t"'
+    config = _suite(
+        tmp_path,
+        [{"input": [], "output": expected}],
+        f"import sys; print({actual!r}); sys.stderr.write({error!r})",
+    )
+    report = tmp_path / "out.tap"
+    assert main(["run", str(config), "-f", "tap", "-o", str(report)]) == 1
+    block = report.read_text().split("  ---\n", 1)[1].split("\n  ...", 1)[0]
+    diagnostics = dict(
+        (key.strip(), json.loads(value))
+        for key, value in (line.split(":", 1) for line in block.splitlines())
+    )
+    assert diagnostics == {"expected": expected, "got": actual, "error": error}
+
+
 def test_console_output_has_no_ansi_when_not_a_tty(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv("FORCE_COLOR", raising=False)
     config = _suite(tmp_path, [{"input": ["a"], "output": ["b"]}])
