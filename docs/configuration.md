@@ -47,7 +47,7 @@ missing timeouts. Invalid files stay unchanged.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `path` | yes | Program to test, relative to the config file. If it is a directory, each file other than the suite itself is tested separately. |
+| `path` | yes | Program to test, relative to the config file. If it is a directory, each file other than the suite itself is tested separately. Hidden files, whose names start with a dot, are skipped. |
 | `tests` | yes | List of test cases (see below). |
 | `command` | one of the three | Interpreter to run the program. Testio appends the program path, so `"python3"` runs `python3 <path>`. |
 | `run_command` | one of the three | Same as `command` and takes precedence over it. |
