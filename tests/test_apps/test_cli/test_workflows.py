@@ -38,6 +38,25 @@ def in_tmp(tmp_path):
         os.chdir(cwd)
 
 
+def test_assignment_hints_quote_paths_with_spaces(in_tmp, capsys):
+    assignment = Path("Week 1")
+    config = str(assignment / "config.json")
+
+    assert main(["init", str(assignment)]) == 0
+    batch = capsys.readouterr().out.split("4. Run: ")[1].splitlines()[0]
+    assert shlex.split(batch) == [
+        "testio",
+        "batch",
+        config,
+        str(assignment / "submissions"),
+    ]
+
+    assert main(["student", "practice", config]) == 0
+    practice = capsys.readouterr().out.split("To test your solution, use:\n")[1]
+    command = practice.splitlines()[0].strip()
+    assert shlex.split(command) == ["testio", "student", "test", "<your_file>", config]
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_generated_templates_are_valid(language):
     assert validate_config_data(generate_template(language, "prog")) == []

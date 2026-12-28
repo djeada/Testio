@@ -5,6 +5,7 @@ Teachers can use this to set up a new assignment directory.
 
 import argparse
 import json
+import shlex
 from pathlib import Path
 
 from testio.core.config_parser.parsers import get_max_test_timeout
@@ -472,6 +473,9 @@ def execute(args: argparse.Namespace) -> int:
     print(f"  1. Edit {assignment_dir}/README.md to add problem description")
     print(f"  2. Edit {assignment_dir}/config.json to add test cases")
     print(f"  3. Place student submissions in {submissions_dir}/")
-    print(f"  4. Run: python src/main.py cli batch {config_file} {submissions_dir}")
+    print(
+        f"  4. Run: testio batch {shlex.quote(str(config_file))} "
+        f"{shlex.quote(str(submissions_dir))}"
+    )
 
     return 0

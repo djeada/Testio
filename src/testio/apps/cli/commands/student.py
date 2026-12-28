@@ -6,6 +6,7 @@ Students can use this to test their submissions before submitting.
 import argparse
 import json
 import os
+import shlex
 import sys
 import tempfile
 from pathlib import Path
@@ -473,7 +474,7 @@ def execute_practice(args: argparse.Namespace) -> int:
 
     print()
     print("To test your solution, use:")
-    print(f"  python src/main.py cli student test <your_file> {config_path}")
+    print(f"  testio student test <your_file> {shlex.quote(str(config_path))}")
     print()
     print("Tips:")
     print("  - Use '--show-expected' to see expected output when tests fail")
