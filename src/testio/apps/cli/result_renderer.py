@@ -245,6 +245,18 @@ def render_junitxml_report(
     return buf.getvalue()
 
 
+def _tap_scalar(value: str) -> str:
+    """Quote a YAML diagnostic value without Python repr's incompatible escapes."""
+    quoted = json.dumps(value, ensure_ascii=False)
+    # YAML has further forbidden or line-breaking characters beyond JSON's
+    # C0 controls. Escape those without replacing valid Unicode characters.
+    return re.sub(
+        r"[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]",
+        lambda match: f"\\u{ord(match[0]):04x}",
+        quoted,
+    )
+
+
 def render_tap_report(
     all_results: List[Dict[str, Any]], summary: Dict[str, Any]
 ) -> str:
@@ -266,11 +278,11 @@ def render_tap_report(
             if not passed:
                 lines.append("  ---")
                 if test.get("expected_output"):
-                    lines.append(f"  expected: {test['expected_output']!r}")
+                    lines.append(f"  expected: {_tap_scalar(test['expected_output'])}")
                 if test.get("output"):
-                    lines.append(f"  got:      {test['output']!r}")
+                    lines.append(f"  got:      {_tap_scalar(test['output'])}")
                 if test.get("error"):
-                    lines.append(f"  error:    {test['error']!r}")
+                    lines.append(f"  error:    {_tap_scalar(test['error'])}")
                 lines.append("  ...")
             test_num += 1
     return "\n".join(lines)
