@@ -358,7 +358,7 @@ def execute(args: argparse.Namespace) -> int:
         return 1
 
     if not args.quiet:
-        print(f"Found {len(submissions)} submissions to test.")
+        print(f"Found {len(submissions)} submissions to test.", file=sys.stderr)
 
     # Prepare execution data for each submission
     pool_args = []
@@ -371,7 +371,7 @@ def execute(args: argparse.Namespace) -> int:
 
     # Process submissions in parallel
     if not args.quiet:
-        print("Running tests...")
+        print("Running tests...", file=sys.stderr)
 
     max_workers = args.parallel
     with ProcessPoolExecutor(max_workers=max_workers) as executor:

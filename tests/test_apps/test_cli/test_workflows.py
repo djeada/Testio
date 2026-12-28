@@ -188,6 +188,40 @@ def test_console_output_has_no_ansi_when_not_a_tty(tmp_path, capsys, monkeypatch
     assert "\033[" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("report_format", ["json", "csv"])
+@pytest.mark.parametrize("quiet", [False, True])
+def test_batch_report_stdout_contains_only_report(
+    tmp_path, capsys, report_format, quiet
+):
+    subs = tmp_path / "subs"
+    subs.mkdir()
+    (subs / "alice.py").write_text("print(input())")
+    config = _suite(tmp_path, [{"input": ["hi"], "output": ["hi"]}])
+    args = ["batch", str(config), str(subs), "-f", report_format, "-p", "1"]
+    if quiet:
+        args.append("-q")
+
+    assert main(args) == 0
+    captured = capsys.readouterr()
+    if report_format == "json":
+        report = json.loads(captured.out)
+        assert report["summary"]["total_students"] == 1
+        assert report["results"][0]["student_name"] == "alice"
+        assert report["results"][0]["score"] == 100.0
+    else:
+        lines = captured.out.splitlines()
+        assert lines[0] == (
+            "Student Name,File Path,Score (%),Passed Tests,Failed Tests,Total Tests"
+        )
+        assert lines[1].startswith("alice,")
+        assert lines[1].endswith(",100.0,1,0,1")
+
+    messages = ("Found 1 submissions to test.", "Running tests...")
+    for message in messages:
+        assert message not in captured.out
+        assert (message in captured.err) is not quiet
+
+
 def test_batch_grades_and_escapes_html(tmp_path):
     subs = tmp_path / "subs"
     subs.mkdir()
