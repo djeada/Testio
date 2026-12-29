@@ -65,3 +65,10 @@ isolation boundary:
   lockout after repeated failures. Use a long random key.
 * A multipart upload is received (up to `TESTIO_MAX_REQUEST_SIZE_MB`) before
   an unauthenticated request is rejected.
+
+The optional experimental `TESTIO_ISOLATION=bubblewrap` backend adds
+per-launch filesystem and network namespaces for both compilers and
+programs. The default is unchanged. Read the platform, toolchain and
+private build directory requirements in [deployment](docs/deployment.md).
+Keep the outer isolation layer. No protection against kernel vulnerabilities
+or denial of service is implied.

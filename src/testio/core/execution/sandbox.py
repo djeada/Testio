@@ -23,7 +23,7 @@ else:  # pragma: no cover - Windows has no rlimits
 # RLIMIT_AS makes them abort before running a single line of user code, so the
 # address-space cap is skipped for them; CPU/file limits and the wall-clock
 # timeout still apply. Use container memory limits to bound these.
-_ADDRESS_SPACE_HUNGRY = {"node", "nodejs", "java", "deno", "bun", "go"}
+_ADDRESS_SPACE_HUNGRY = {"node", "nodejs", "java", "javac", "deno", "bun", "go"}
 
 _MAX_FILE_SIZE_BYTES = 64 * 1024 * 1024
 

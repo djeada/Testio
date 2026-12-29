@@ -20,6 +20,7 @@ import threading
 from dataclasses import dataclass
 from typing import IO, Dict, List, Optional, Sequence
 
+from . import isolation
 from .sandbox import default_preexec_fn
 
 _POSIX = os.name == "posix"
@@ -161,6 +162,7 @@ def run_process(
     sandbox: bool = True,
     max_output_bytes: Optional[int] = None,
     limit_address_space: bool = True,
+    build_dir: Optional[str] = None,
 ) -> ProcessResult:
     """
     Run ``argv`` to completion and capture its output.
@@ -176,13 +178,21 @@ def run_process(
                 argv, limit_address_space=limit_address_space
             )
 
+    env = build_child_env()
+    if isolation.enabled():
+        argv = isolation.isolated_command(argv, cwd, build_dir, limit_address_space)
+        cwd = None
+        for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+
     process = subprocess.Popen(
         list(argv),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         cwd=cwd,
-        env=build_child_env(),
+        env=env,
         **popen_kwargs,
     )
 

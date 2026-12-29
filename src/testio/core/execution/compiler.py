@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
+from . import isolation
 from .command_utils import format_command
 from .process import run_process
 
@@ -85,13 +86,16 @@ class Compiler:
         )
 
         try:
-            # Compilers are trusted tools and can legitimately need more memory
-            # than the student-code sandbox allows, so rlimits are not applied.
+            # Only the private output directory should be writable by compilers.
+            options = {}
+            if isolation.enabled():
+                options["build_dir"] = str(output_dir_path)
             result = run_process(
                 command,
                 timeout=timeout,
                 cwd=str(command_cwd),
-                sandbox=False,
+                sandbox=bool(options),
+                **options,
             )
         except OSError as exc:
             raise CompilationError(str(exc), -1) from exc

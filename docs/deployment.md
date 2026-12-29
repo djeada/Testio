@@ -123,3 +123,29 @@ proxy's address so rate limiting sees real client IPs, and
 Both databases are SQLite files in `/data`. Back them up with
 `sqlite3 /data/testio.db ".backup '/backup/testio.db'"` (safe while the
 server runs) rather than copying the file.
+
+### Optional Linux isolation (experimental)
+
+Leave `TESTIO_ISOLATION=none` for the existing runner. To test isolation use
+`TESTIO_ISOLATION=bubblewrap` with a non-root account, bubblewrap, unprivileged
+user namespaces, and system compilers under /usr. Use a dedicated host with
+no private files under /usr. Scripts run with the system Python 3, not the
+server virtual environment. Each launch gets a new network and PID namespace,
+a private temporary working area, a minimal environment and read-only tools.
+Only use trusted suite definitions. Compiler output directories and Java
+classpath directories must be private to one submission. Do not share them.
+For large-address-space tools (Java, Node and Go), systemd-run needs a user
+manager, an available session bus and delegated cgroup v2 memory control.
+MemoryMax uses TESTIO_SANDBOX_MEM_MB (default 512); swap is disabled in
+the scope. Verify that the memory controller actually enforces the limit on
+the deployment host. A missing launcher or denied namespace returns an
+execution or compilation error. No retry runs the program unsandboxed.
+
+This backend is not supported in the stock Docker image. Do not grant a
+container broad privileges to make it work. Retain the outer sandbox and
+host limits on processes, disk, CPU and memory. The backend is not a VM.
+
+Run the suite once in each mode. On the development Linux host, median
+wall time for 30 serial run_process calls after one warmup per mode with
+`/usr/bin/python3 -c 'print(1)'` was 37.3 ms without and 46.8 ms with
+bubblewrap (9.5 ms added). This excludes systemd scope creation.

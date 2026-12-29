@@ -1,0 +1,23 @@
+name: Linux isolation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        backend: [none, bubblewrap]
+    env:
+      TESTIO_ISOLATION: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Run tests
+        run: |
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          python -m pytest -q
