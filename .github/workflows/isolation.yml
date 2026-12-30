@@ -10,6 +10,7 @@ jobs:
         backend: [none, bubblewrap]
     env:
       TESTIO_ISOLATION: ${{ matrix.backend }}
+      TESTIO_RUNTIME_AS_MB: "2048"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

@@ -37,3 +37,23 @@ print('isolated')
 """
         result = run_process([sys.executable, "-c", script], timeout=5)
         assert result.stdout.strip() == "isolated", result.stderr
+
+
+@pytest.mark.skipif(
+    os.getenv("TESTIO_ISOLATION") != "bubblewrap", reason="opt-in Linux integration"
+)
+def test_runtime_address_limit(monkeypatch):
+    monkeypatch.setenv("TESTIO_RUNTIME_AS_MB", "2048")
+    result = run_process(
+        [
+            sys.executable,
+            "-c",
+            "import resource; print(resource.getrlimit(resource.RLIMIT_AS))",
+        ],
+        limit_address_space=False,
+        timeout=5,
+    )
+    assert result.stdout.strip() == str((2**31, 2**31)), result.stderr
+    monkeypatch.setenv("TESTIO_RUNTIME_AS_MB", "0")
+    with pytest.raises(OSError, match="Invalid TESTIO_RUNTIME_AS_MB"):
+        run_process([sys.executable, "-c", "pass"], limit_address_space=False)

@@ -133,6 +133,26 @@ def isolated_command(
         memory = get_sandbox_mem_mb()
         if memory <= 0:
             raise OSError("A positive memory limit is required for isolated runtimes")
+        # Hosts without a systemd user manager can explicitly select a
+        # per-process hard virtual address limit instead of a cgroup.
+        if "TESTIO_RUNTIME_AS_MB" in os.environ:
+            try:
+                cap = int(os.environ["TESTIO_RUNTIME_AS_MB"])
+            except ValueError as exc:
+                raise OSError("Invalid TESTIO_RUNTIME_AS_MB") from exc
+            if not 0 < cap <= 2**30:
+                raise OSError("Invalid TESTIO_RUNTIME_AS_MB")
+            if tool in {"java", "javac"}:
+                prefix = "-J" if tool == "javac" else ""
+                flags = [
+                    "-XX:+UseSerialGC",
+                    f"-Xmx{cap // 8}m",
+                    "-XX:MaxMetaspaceSize=128m",
+                    "-XX:ReservedCodeCacheSize=64m",
+                ]
+                start = wrapper.index("--")
+                wrapper[start + 2 : start + 2] = [prefix + flag for flag in flags]
+            return ["prlimit", f"--as={cap * 1024 * 1024}", "--", *wrapper]
         # Scope creation must succeed before the runtime can start.
         wrapper = [
             "systemd-run",

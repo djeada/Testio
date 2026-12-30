@@ -149,3 +149,12 @@ Run the suite once in each mode. On the development Linux host, median
 wall time for 30 serial run_process calls after one warmup per mode with
 `/usr/bin/python3 -c 'print(1)'` was 37.3 ms without and 46.8 ms with
 bubblewrap (9.5 ms added). This excludes systemd scope creation.
+
+**Hosts without a systemd user manager.** Explicitly set
+`TESTIO_RUNTIME_AS_MB=2048` to use util-linux prlimit for Java, Node and Go
+instead of a systemd scope. This sets hard and soft per-process virtual
+address limits (including JVM reservations), not an aggregate memory budget.
+The JVM receives smaller heap and code cache settings. Choose a value that
+fits the toolchain and retain an outer cgroup memory and process limit for
+the whole workload. This option does not change ordinary Python limits.
+A failed systemd launch never switches modes automatically.
