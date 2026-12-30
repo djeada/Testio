@@ -162,7 +162,7 @@ def run_process(
     sandbox: bool = True,
     max_output_bytes: Optional[int] = None,
     limit_address_space: bool = True,
-    build_dir: Optional[str] = None,
+    submission_file: Optional[str] = None,
 ) -> ProcessResult:
     """
     Run ``argv`` to completion and capture its output.
@@ -180,11 +180,13 @@ def run_process(
 
     env = build_child_env()
     if isolation.enabled():
-        argv = isolation.isolated_command(argv, cwd, build_dir, limit_address_space)
+        if not sandbox:
+            raise OSError(
+                "Bubblewrap isolation supports Python only; compilation is disabled"
+            )
+        argv = isolation.isolated_command(argv, cwd, submission_file)
         cwd = None
-        for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
-            if key in os.environ:
-                env[key] = os.environ[key]
+        env = {}  # bubblewrap sets the minimal environment inside the sandbox
 
     process = subprocess.Popen(
         list(argv),

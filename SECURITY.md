@@ -66,9 +66,12 @@ isolation boundary:
 * A multipart upload is received (up to `TESTIO_MAX_REQUEST_SIZE_MB`) before
   an unauthenticated request is rejected.
 
-The optional experimental `TESTIO_ISOLATION=bubblewrap` backend adds
-per-launch filesystem and network namespaces for both compilers and
-programs. The default is unchanged. Read the platform, toolchain and
-private build directory requirements in [deployment](docs/deployment.md).
-Keep the outer isolation layer. No protection against kernel vulnerabilities
-or denial of service is implied.
+### Experimental Python isolation
+
+With `TESTIO_ISOLATION=bubblewrap`, each Python run gets a separate network
+namespace, a private writable workspace and a read-only submission file.
+This first stage refuses compilation and non-Python commands. A missing
+or denied launcher fails the run. The default remains `none`. See
+[deployment requirements](docs/deployment.md#python-isolation) before use.
+Keep the outer container and resource controls. The system toolchain is
+visible and namespaces do not defend against kernel vulnerabilities.

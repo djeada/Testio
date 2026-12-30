@@ -73,6 +73,7 @@ class Runner:
                 input_text=with_trailing_newline(input_data.input),
                 timeout=input_data.timeout,
                 cwd=input_data.cwd or None,
+                submission_file=input_data.submission_file,
                 limit_address_space=input_data.limit_address_space,
             )
         except (OSError, ValueError) as exc:

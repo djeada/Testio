@@ -124,37 +124,29 @@ Both databases are SQLite files in `/data`. Back them up with
 `sqlite3 /data/testio.db ".backup '/backup/testio.db'"` (safe while the
 server runs) rather than copying the file.
 
-### Optional Linux isolation (experimental)
+### Python isolation
 
-Leave `TESTIO_ISOLATION=none` for the existing runner. To test isolation use
-`TESTIO_ISOLATION=bubblewrap` with a non-root account, bubblewrap, unprivileged
-user namespaces, and system compilers under /usr. Use a dedicated host with
-no private files under /usr. Scripts run with the system Python 3, not the
-server virtual environment. Each launch gets a new network and PID namespace,
-a private temporary working area, a minimal environment and read-only tools.
-Only use trusted suite definitions. Compiler output directories and Java
-classpath directories must be private to one submission. Do not share them.
-For large-address-space tools (Java, Node and Go), systemd-run needs a user
-manager, an available session bus and delegated cgroup v2 memory control.
-MemoryMax uses TESTIO_SANDBOX_MEM_MB (default 512); swap is disabled in
-the scope. Verify that the memory controller actually enforces the limit on
-the deployment host. A missing launcher or denied namespace returns an
-execution or compilation error. No retry runs the program unsandboxed.
+Set `TESTIO_ISOLATION=bubblewrap` for the CLI or server process on Linux
+with bubblewrap installed, working user namespaces and /usr/bin/python3.
+For example, run `TESTIO_ISOLATION=bubblewrap testio run config.json`
+with a single-file Python suite. The default `none` retains normal execution.
+Until compiler and runtime support lands, other languages and compilation
+return errors in isolation mode. An unavailable or disallowed bwrap also
+fails the run without retrying outside the sandbox.
 
-This backend is not supported in the stock Docker image. Do not grant a
-container broad privileges to make it work. Retain the outer sandbox and
-host limits on processes, disk, CPU and memory. The backend is not a VM.
+The caller supplies the submission path and working directory. Only that
+file is mounted read-only. A new temporary filesystem provides a private
+working directory for each invocation. No host home or sibling submission
+directory is mounted. The network namespace is separate from the host.
+System Python uses the read-only /usr tree, not the server virtualenv.
+Use a dedicated host without sensitive data in /usr or the system libraries.
+Keep suite definitions trusted and retain host CPU, process and memory limits.
 
-Run the suite once in each mode. On the development Linux host, median
-wall time for 30 serial run_process calls after one warmup per mode with
-`/usr/bin/python3 -c 'print(1)'` was 37.3 ms without and 46.8 ms with
-bubblewrap (9.5 ms added). This excludes systemd scope creation.
+The stock Docker setup lacks the launcher and may prohibit namespace
+creation. It does not support this option out of the box. Do not run a
+privileged container to enable it.
 
-**Hosts without a systemd user manager.** Explicitly set
-`TESTIO_RUNTIME_AS_MB=2048` to use util-linux prlimit for Java, Node and Go
-instead of a systemd scope. This sets hard and soft per-process virtual
-address limits (including JVM reservations), not an aggregate memory budget.
-The JVM receives smaller heap and code cache settings. Choose a value that
-fits the toolchain and retain an outer cgroup memory and process limit for
-the whole workload. This option does not change ordinary Python limits.
-A failed systemd launch never switches modes automatically.
+On a Linux development host, the median wall time of 30 sequential
+`run_process` calls running `/usr/bin/python3 -c 'print(1)'` after one
+warm-up per mode was 35.4 ms with none and 44.6 ms with bubblewrap
+(9.2 ms additional time per invocation). Measure on your own hardware.

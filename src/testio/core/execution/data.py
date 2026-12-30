@@ -38,6 +38,7 @@ class ExecutionManagerInputData:
     ignore_whitespace: bool = False
     float_tolerance: float | None = None
     weight: int = 1
+    submission_file: str = ""
 
 
 @dataclass
@@ -51,6 +52,7 @@ class ExecutionInputData:
     timeout: float = 0
     cwd: str = ""
     limit_address_space: bool = True
+    submission_file: str = ""
 
 
 @dataclass
@@ -282,6 +284,7 @@ class ExecutionManagerFactory:
         for test_data in test_suite_config.tests:
             execution_manager_data = ExecutionManagerInputData(
                 command=command,
+                submission_file=str(path),
                 input=as_input_lines(test_data.input),
                 output=as_lines(test_data.output),
                 timeout=test_data.timeout,

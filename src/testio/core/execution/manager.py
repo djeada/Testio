@@ -54,6 +54,7 @@ class ExecutionManager:
                 inputs=inputs,
                 timeout=data.timeout,
                 cwd=data.cwd,
+                submission_file=data.submission_file,
                 limit_address_space=data.limit_address_space,
             )
         else:
@@ -62,6 +63,7 @@ class ExecutionManager:
                 input=display_input,
                 timeout=data.timeout,
                 cwd=data.cwd,
+                submission_file=data.submission_file,
                 limit_address_space=data.limit_address_space,
             )
             runner = Runner()
