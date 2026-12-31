@@ -75,6 +75,7 @@ def _rewrite_for_temp_file(
             data,
             command=replace_command_path(data.command, path, str(temp_path)),
             cwd=temp_dir,
+            submission_file=str(temp_path),
         )
         for data in exec_data
     ]

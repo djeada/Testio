@@ -360,3 +360,25 @@ def test_omitted_checker_keeps_exact_comparison(suite, capsys, command):
     for result in results:
         case = result["test_results" if batch else "tests"][0]
         assert "credit" not in case and "message" not in case
+
+
+@pytest.mark.parametrize("command", ["run", "batch"])
+def test_isolation_rejects_checker_before_execution(
+    suite, monkeypatch, capsys, command
+):
+    from testio.core.execution.data import ExecutionManagerFactory
+
+    config, _ = suite
+    monkeypatch.setenv("TESTIO_ISOLATION", "bubblewrap")
+
+    def unexpected_submission(*args, **kwargs):
+        pytest.fail("Submission prepared before rejecting the checker")
+
+    method = "build_for_file" if command == "batch" else "from_test_suite_config_local"
+    monkeypatch.setattr(ExecutionManagerFactory, method, unexpected_submission)
+    args = [command, str(config)] + (["."] if command == "batch" else [])
+    assert main(args) == 1
+    captured = capsys.readouterr()
+    assert "checkers are unsupported with TESTIO_ISOLATION=bubblewrap" in (
+        captured.out + captured.err
+    )

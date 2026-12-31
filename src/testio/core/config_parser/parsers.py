@@ -64,6 +64,7 @@ from pathlib import Path
 from string import Formatter
 from typing import Any, List, Union
 
+from testio.core.execution import isolation
 from testio.core.execution.checker import Checker
 from testio.core.execution.command_utils import (
     split_checker_command,
@@ -309,6 +310,10 @@ class ConfigParser:
         if json_data.get(CONFIG_SCHEMA.CHECKER) is not None:
             if checker_dir is None:
                 raise ConfigNotParsable("Only local run and batch support a checker")
+            if isolation.enabled():
+                raise ConfigNotParsable(
+                    "Custom checkers are unsupported with TESTIO_ISOLATION=bubblewrap"
+                )
             try:
                 checker = Checker.load(json_data[CONFIG_SCHEMA.CHECKER], checker_dir)
             except ValueError as exc:

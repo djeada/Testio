@@ -20,6 +20,7 @@ import threading
 from dataclasses import dataclass
 from typing import IO, Dict, List, Optional, Sequence
 
+from . import isolation
 from .sandbox import default_preexec_fn
 
 _POSIX = os.name == "posix"
@@ -163,6 +164,7 @@ def run_process(
     sandbox: bool = True,
     max_output_bytes: Optional[int] = None,
     limit_address_space: bool = True,
+    submission_file: Optional[str] = None,
     strict_stdout: bool = False,
 ) -> ProcessResult:
     """
@@ -179,13 +181,23 @@ def run_process(
                 argv, limit_address_space=limit_address_space
             )
 
+    env = build_child_env()
+    if isolation.enabled():
+        if not sandbox:
+            raise OSError(
+                "Bubblewrap isolation supports Python only; compilation is disabled"
+            )
+        argv = isolation.isolated_command(argv, cwd, submission_file)
+        cwd = None
+        env = {}  # bubblewrap sets the minimal environment inside the sandbox
+
     process = subprocess.Popen(
         list(argv),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         cwd=cwd,
-        env=build_child_env(),
+        env=env,
         **popen_kwargs,
     )
 

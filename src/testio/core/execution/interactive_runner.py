@@ -25,6 +25,7 @@ class InteractiveRunner:
         timeout: float,
         cwd: str = "",
         limit_address_space: bool = True,
+        submission_file: str = "",
     ) -> ExecutionOutputData:
         """
         Runs a program using sequential stdin/stdout collection.
@@ -45,6 +46,7 @@ class InteractiveRunner:
                 input_text=with_trailing_newline(join_input_lines(inputs)),
                 timeout=timeout,
                 cwd=cwd or None,
+                submission_file=submission_file,
                 limit_address_space=limit_address_space,
             )
         except (OSError, ValueError) as exc:

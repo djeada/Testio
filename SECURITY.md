@@ -65,3 +65,13 @@ isolation boundary:
   lockout after repeated failures. Use a long random key.
 * A multipart upload is received (up to `TESTIO_MAX_REQUEST_SIZE_MB`) before
   an unauthenticated request is rejected.
+
+### Experimental Python isolation
+
+With `TESTIO_ISOLATION=bubblewrap`, each Python run gets a separate network
+namespace, a private writable workspace and a read-only submission file.
+This first stage refuses compilation and non-Python commands. A missing
+or denied launcher fails the run. The default remains `none`. See
+[deployment requirements](docs/deployment.md#python-isolation) before use.
+Keep the outer container and resource controls. The system toolchain is
+visible and namespaces do not defend against kernel vulnerabilities.

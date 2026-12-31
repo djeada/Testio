@@ -1,0 +1,25 @@
+name: Python isolation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  bubblewrap:
+    runs-on: ubuntu-22.04
+    env:
+      TESTIO_ISOLATION: bubblewrap
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: python -m pip install -r requirements-dev.txt
+      # The existing CI workflow exercises the full multi-language suite.
+      - name: Run Python isolation, runner and server tests
+        run: |
+          python -m pytest -q \
+            tests/test_core/test_execution/test_isolation.py \
+            tests/test_core/test_execution/test_process.py \
+            tests/test_core/test_execution/test_runner.py \
+            tests/test_core/test_execution/test_interleaved.py \
+            tests/test_apps/test_server/test_security.py::test_execute_tests_runs_in_private_temp_dir

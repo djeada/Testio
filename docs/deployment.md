@@ -123,3 +123,31 @@ proxy's address so rate limiting sees real client IPs, and
 Both databases are SQLite files in `/data`. Back them up with
 `sqlite3 /data/testio.db ".backup '/backup/testio.db'"` (safe while the
 server runs) rather than copying the file.
+
+### Python isolation
+
+Set `TESTIO_ISOLATION=bubblewrap` for the CLI or server process on Linux
+with bubblewrap installed, working user namespaces and /usr/bin/python3.
+For example, run `TESTIO_ISOLATION=bubblewrap testio run config.json`
+with a single-file Python suite. The default `none` retains normal execution.
+Until compiler and runtime support lands, other languages and compilation
+return errors in isolation mode. An unavailable or disallowed bwrap also
+fails the run without retrying outside the sandbox.
+With bubblewrap enabled, `run` and `batch` reject suites with a `checker` before running any submission.
+
+The caller supplies the submission path and working directory. Only that
+file is mounted read-only. A new temporary filesystem provides a private
+working directory for each invocation. No host home or sibling submission
+directory is mounted. The network namespace is separate from the host.
+System Python uses the read-only /usr tree, not the server virtualenv.
+Use a dedicated host without sensitive data in /usr or the system libraries.
+Keep suite definitions trusted and retain host CPU, process and memory limits.
+
+The stock Docker setup lacks the launcher and may prohibit namespace
+creation. It does not support this option out of the box. Do not run a
+privileged container to enable it.
+
+On a Linux development host, the median wall time of 30 sequential
+`run_process` calls running `/usr/bin/python3 -c 'print(1)'` after one
+warm-up per mode was 35.4 ms with none and 44.6 ms with bubblewrap
+(9.2 ms additional time per invocation). Measure on your own hardware.
