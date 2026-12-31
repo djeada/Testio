@@ -104,6 +104,30 @@ def split_command(command: str) -> list[str]:
     return _split_tokens(command)
 
 
+def split_checker_command(command: str) -> tuple[str, Path]:
+    """A self-contained suite file, optionally run by an allowed interpreter."""
+    tokens = _split_tokens(validate_command_template(command, "checker"))
+    if len(tokens) == 1 and tokens[0].startswith("./"):
+        interpreter, filename = "", tokens[0]
+    elif len(tokens) == 2 and (
+        Path(tokens[0]).is_absolute() or Path(tokens[0]).name == tokens[0]
+    ):
+        interpreter, filename = tokens
+    else:
+        raise ValueError("Expected './checker' or an interpreter and a checker file")
+    path = Path(filename)
+    if (
+        not filename
+        or filename.startswith("-")
+        or path.is_absolute()
+        or ".." in path.parts
+        or "{" in command
+        or "\0" in command
+    ):
+        raise ValueError("Expected a checker file relative to the suite")
+    return interpreter, path
+
+
 def format_command(template: str, **replacements: str) -> list[str]:
     """Apply placeholder replacements to a command template and return argv."""
     tokens = _split_tokens(validate_command_template(template))

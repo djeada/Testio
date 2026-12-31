@@ -18,6 +18,7 @@ from testio.apps.cli.result_renderer import (
     render_tap_report,
 )
 from testio.core.config_parser.parsers import ConfigNotParsable, ConfigParser
+from testio.core.execution.checker import CheckerError
 from testio.core.execution.data import (
     ComparisonOutputData,
     ComparisonResult,
@@ -42,9 +43,13 @@ def process_file(
     manager = ExecutionManager()
     results = []
 
-    for data in execution_manager_data:
-        result = manager.run(data)
-        results.append(result)
+    for index, data in enumerate(execution_manager_data, 1):
+        try:
+            results.append(manager.run(data))
+        except CheckerError as exc:
+            raise CheckerError(
+                f"Suite checker '{data.checker.path}' failed for {path}, test {index}: {exc}"
+            ) from exc
 
     total_test = len(results)
     passed_test = len(
@@ -115,7 +120,7 @@ def execute(args: argparse.Namespace) -> int:
 
     parser = ConfigParser()
     try:
-        test_suite_config = parser.parse_from_path(config_path)
+        test_suite_config = parser.parse_from_path(config_path, allow_checker=True)
     except ConfigNotParsable as e:
         print(f"Error: Invalid config '{config_path}': {e.reason}", file=sys.stderr)
         return 1
@@ -145,19 +150,24 @@ def execute(args: argparse.Namespace) -> int:
         print(f"Error: No files to test found in '{target}'.", file=sys.stderr)
         return 1
 
-    if args.output and not check_output_paths(
-        [Path(args.output)], [config_path, *map(Path, path_to_execution_manager_data)]
-    ):
+    inputs = [config_path, *map(Path, path_to_execution_manager_data)]
+    if test_suite_config.checker:
+        inputs.append(test_suite_config.checker.path)
+    if args.output and not check_output_paths([Path(args.output)], inputs):
         return 1
 
     fmt = getattr(args, "format", "console")
     renderer = ResultRenderer()
 
     # Use ProcessPoolExecutor to run tests for multiple files concurrently
-    with ProcessPoolExecutor() as executor:
-        file_results = list(
-            executor.map(process_file, path_to_execution_manager_data.items())
-        )
+    try:
+        with ProcessPoolExecutor() as executor:
+            file_results = list(
+                executor.map(process_file, path_to_execution_manager_data.items())
+            )
+    except CheckerError as exc:
+        print(f"{exc}. No grades issued.", file=sys.stderr)
+        return 3
 
     # Collect results
     total_files = len(file_results)
@@ -169,7 +179,9 @@ def execute(args: argparse.Namespace) -> int:
         total_tests += test_count
         total_passed += passed_count
         grade = Grade.from_results(results)
-        weighted = grade.total_points != test_count
+        weighted = (
+            grade.total_points != test_count or grade.earned_points != passed_count
+        )
 
         # Console per-file output (skipped for machine-readable formats)
         if fmt == "console" and not args.quiet:
@@ -194,9 +206,8 @@ def execute(args: argparse.Namespace) -> int:
         )
 
     overall_ratio = (total_passed / total_tests * 100) if total_tests > 0 else 0
-    overall_grade = Grade(
-        earned_points=sum(r["earned_points"] for r in all_results),
-        total_points=sum(r["total_points"] for r in all_results),
+    overall_grade = Grade.from_results(
+        result for _, results, *_ in file_results for result in results
     )
     summary = {
         "config_file": str(config_path),
@@ -218,7 +229,10 @@ def execute(args: argparse.Namespace) -> int:
         print(f"Passed:       {total_passed}")
         print(f"Failed:       {total_tests - total_passed}")
         print(f"Pass rate:    {overall_ratio:.2f}%")
-        if overall_grade.total_points != total_tests:
+        if (
+            overall_grade.total_points != total_tests
+            or overall_grade.earned_points != total_passed
+        ):
             _print_grade(overall_grade)
 
         # --report (or -o in console mode) saves JSON alongside console output
