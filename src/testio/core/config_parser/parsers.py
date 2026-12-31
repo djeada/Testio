@@ -64,7 +64,13 @@ from pathlib import Path
 from string import Formatter
 from typing import Any, List, Union
 
-from testio.core.execution.command_utils import split_command, validate_command_template
+from testio.core.execution import isolation
+from testio.core.execution.checker import Checker
+from testio.core.execution.command_utils import (
+    split_checker_command,
+    split_command,
+    validate_command_template,
+)
 from testio.core.execution.data import as_lines
 
 from .data import MAX_WEIGHT, TestData, TestSuiteConfig
@@ -106,6 +112,7 @@ class CONFIG_SCHEMA:
     FLOAT_TOLERANCE: str = "float_tolerance"
     COMPILE_COMMAND: str = "compile_command"
     RUN_COMMAND: str = "run_command"
+    CHECKER: str = "checker"
 
 
 _COMMAND_FIELDS = (
@@ -190,6 +197,16 @@ def validate_config_data(data: Any) -> List[str]:
             "one of 'command', 'run_command' or 'compile_command' must be non-empty"
         )
 
+    checker = data.get(CONFIG_SCHEMA.CHECKER)
+    if checker is not None:
+        if not isinstance(checker, str):
+            errors.append("'checker' must be a string")
+        else:
+            try:
+                split_checker_command(checker)
+            except ValueError as exc:
+                errors.append(f"Invalid checker: {exc}")
+
     path = data.get(CONFIG_SCHEMA.PATH)
     if not isinstance(path, str) or not path.strip():
         errors.append("'path' is required and must be a non-empty string")
@@ -267,14 +284,20 @@ def validate_config_data(data: Any) -> List[str]:
 
 
 class ConfigParser:
-    def parse_from_path(self, path: Union[str, Path]) -> TestSuiteConfig:
+    def parse_from_path(
+        self, path: Union[str, Path], *, allow_checker: bool = False
+    ) -> TestSuiteConfig:
         """Load and validate a config file.
 
         :raises ConfigNotParsable: with a message describing every problem found.
         """
-        return self.parse_from_json(self._load(path))
+        return self.parse_from_json(
+            self._load(path), checker_dir=Path(path).parent if allow_checker else None
+        )
 
-    def parse_from_json(self, json_data: Any) -> TestSuiteConfig:
+    def parse_from_json(
+        self, json_data: Any, *, checker_dir: Path | None = None
+    ) -> TestSuiteConfig:
         """Validate an already-decoded config.
 
         :raises ConfigNotParsable: with a message describing every problem found.
@@ -282,6 +305,19 @@ class ConfigParser:
         errors = validate_config_data(json_data)
         if errors:
             raise ConfigNotParsable("; ".join(errors))
+
+        checker = None
+        if json_data.get(CONFIG_SCHEMA.CHECKER) is not None:
+            if checker_dir is None:
+                raise ConfigNotParsable("Only local run and batch support a checker")
+            if isolation.enabled():
+                raise ConfigNotParsable(
+                    "Custom checkers are unsupported with TESTIO_ISOLATION=bubblewrap"
+                )
+            try:
+                checker = Checker.load(json_data[CONFIG_SCHEMA.CHECKER], checker_dir)
+            except ValueError as exc:
+                raise ConfigNotParsable(str(exc)) from exc
 
         tests = [
             TestData(
@@ -306,11 +342,13 @@ class ConfigParser:
                 json_data.get(CONFIG_SCHEMA.COMPILE_COMMAND) or ""
             ).strip(),
             run_command=(json_data.get(CONFIG_SCHEMA.RUN_COMMAND) or "").strip(),
+            checker=checker,
         )
 
     def validate(self, path: Union[str, Path]) -> bool:
         try:
-            return not validate_config_data(self._load(path))
+            self.parse_from_path(path, allow_checker=True)
+            return True
         except ConfigNotParsable:
             return False
 

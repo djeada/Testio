@@ -7,7 +7,7 @@ Guarantees provided here, which a bare ``subprocess.run`` does not give:
   programs that fork cannot leave orphans behind or keep pipes open;
 * captured output is capped, so a program printing in an infinite loop cannot
   exhaust the memory of the process running the tests;
-* output is decoded leniently, so invalid UTF-8 never crashes the tester;
+* output is decoded leniently by default, with strict stdout for protocols;
 * the exit code is reported, so crashes are detectable even without stderr.
 """
 
@@ -123,8 +123,10 @@ class _CappedReader(threading.Thread):
             except OSError:
                 pass
 
-    def text(self) -> str:
-        return b"".join(self._chunks).decode("utf-8", errors="replace")
+    def text(self, *, strict: bool = False) -> str:
+        return b"".join(self._chunks).decode(
+            "utf-8", errors="strict" if strict else "replace"
+        )
 
 
 def _kill_tree(process: subprocess.Popen) -> None:
@@ -163,6 +165,7 @@ def run_process(
     max_output_bytes: Optional[int] = None,
     limit_address_space: bool = True,
     submission_file: Optional[str] = None,
+    strict_stdout: bool = False,
 ) -> ProcessResult:
     """
     Run ``argv`` to completion and capture its output.
@@ -231,8 +234,9 @@ def run_process(
             reader.join(timeout=5)
         feeder.join(timeout=1)
 
+    completed = not timed_out and not overflowed.is_set() and process.returncode == 0
     return ProcessResult(
-        stdout=readers[0].text(),
+        stdout=readers[0].text(strict=strict_stdout and completed),
         stderr=readers[1].text(),
         returncode=process.returncode,
         timed_out=timed_out,

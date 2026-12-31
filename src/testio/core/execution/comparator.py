@@ -12,6 +12,7 @@ from .data import (
     ComparisonResult,
     ExecutionOutputData,
 )
+from .runner import with_trailing_newline
 
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
@@ -52,7 +53,18 @@ class OutputComparator:
                 )
             return output_data
 
-        if self._matches(comparison_input_data):
+        if comparison_input_data.checker:
+            output_data.credit, output_data.message = comparison_input_data.checker.run(
+                with_trailing_newline(output_data.input),
+                output_data.expected_output,
+                output_data.output,
+                comparison_input_data.timeout,
+            )
+            if output_data.credit == 1:
+                output_data.result = ComparisonResult.MATCH
+            elif output_data.credit > 0:
+                output_data.result = ComparisonResult.PARTIAL
+        elif self._matches(comparison_input_data):
             output_data.result = ComparisonResult.MATCH
         return output_data
 

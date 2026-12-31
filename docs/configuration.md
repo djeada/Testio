@@ -47,8 +47,9 @@ missing timeouts. Invalid files stay unchanged.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `path` | yes | Program to test, relative to the config file. If it is a directory, each file other than the suite itself is tested separately. Hidden files, whose names start with a dot, are skipped. |
+| `path` | yes | Program to test, relative to the config file. In a directory, Testio skips the suite, its checker and hidden files whose names start with a dot. |
 | `tests` | yes | List of test cases (see below). |
+| `checker` | no | Teacher's command for judging every test in a local suite (see [custom checkers](#custom-checkers)). |
 | `command` | one of the three | Interpreter to run the program. Testio appends the program path, so `"python3"` runs `python3 <path>`. |
 | `run_command` | one of the three | Same as `command` and takes precedence over it. |
 | `compile_command` | one of the three | Build step run before testing. `{source}` is the source file name and `{output}` is the binary path. Omit both `command` and `run_command` to execute the compiled binary directly. |
@@ -102,7 +103,7 @@ A program that counts only lowercase vowels passes the first case. It earns
 3 of 4 points (75%) and passes 1 of 2 tests (50%). Try the
 [complete and partial solutions](../examples/weighted_grading).
 
-Only a `MATCH` earns the points for a case. Mismatches, timeouts and
+Only a `MATCH` earns the full points for a case. Mismatches, timeouts and
 execution errors earn zero, and their points stay in the total. If the
 program fails to compile, the score is zero for the entire suite.
 A failed case still makes `testio run` exit with status 1.
@@ -155,14 +156,40 @@ tolerance is redundant and allowed. Validation rejects either active option
 in combination with `use_regex` or `unordered`. For existing suites that
 enable both `unordered` and `use_regex`, unordered line matching takes precedence.
 
+## Custom checkers
+
+Use built-in matching for text, patterns or numeric tolerances. When several
+answers can satisfy a rule, set `"checker": "python3 check.py"` at suite level.
+Local `testio run` and `testio batch` use it after a submission succeeds.
+Omit it or set it to `null` for built-in matching. `testio validate` checks
+the file without running it.
+
+Use an allowed interpreter and a suite-relative file or a local executable
+such as `./check`. Keep it self-contained, outside student uploads. Quote paths
+with spaces. Symlinks and `..` are rejected. The submission's timeout, output
+cap and [resource limits](../SECURITY.md) also apply to the checker.
+
+Testio passes the paths of three UTF-8 files, `input` (stdin), `expected`
+(reference output) and `actual` (submission stdout), in that order.
+Exit with status 0 and write exactly one UTF-8 JSON object to stdout, such as
+`{"credit": 0, "message": "Wrong sum"}`. Send diagnostics to stderr.
+`credit` must be a finite number from 0 to 1. Only 1 passes. Zero fails.
+Fractions earn `credit × weight`. Per-test JSON preserves `credit` and
+the optional string `message`.
+
+If the checker cannot start, exits non-zero, times out, exceeds an output
+limit or returns an invalid verdict, both commands exit 3 and explain why
+on stderr. Testio withholds all grades and leaves existing reports intact.
+
 ## How a result is decided
 
-Each test ends in one of four states.
+Each graded test ends in one of these states.
 
 | Result | When |
 |---|---|
-| `MATCH` | The program exited with status 0 and its output matched. |
-| `MISMATCH` | The program exited with status 0 but the output differed. |
+| `MATCH` | The output matched or the checker gave full credit. |
+| `MISMATCH` | The output differed or the checker gave zero credit. |
+| `PARTIAL` | The checker gave credit strictly between 0 and 1. |
 | `EXECUTION_ERROR` | Compilation failed, the program exited non-zero or was killed by a signal (e.g. a segfault), it printed more than the output limit, or it could not be started. |
 | `TIMEOUT` | The program ran longer than `timeout`. |
 
@@ -176,6 +203,7 @@ The runner decodes invalid UTF-8 with replacement characters.
 | `0` | Every test passed. |
 | `1` | At least one test failed, or the config/program could not be loaded. |
 | `2` | Invalid command-line usage. |
+| `3` | The suite's checker failed. No grades were issued. |
 
 This makes `testio run` usable directly as a CI step.
 

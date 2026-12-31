@@ -10,6 +10,7 @@ from testio.core.config_parser.parsers import (
     DEFAULT_TIMEOUT_SECONDS,
     validate_config_data,
 )
+from testio.core.execution.checker import Checker
 from testio.core.execution.data import as_input_lines, as_lines
 
 
@@ -79,6 +80,13 @@ def validate_config(
     if not tests:
         errors.append("No test cases defined - add at least one test")
         return result
+
+    if data.get("checker") is not None:
+        try:
+            Checker.load(data["checker"], config_path.parent)
+        except ValueError as exc:
+            errors.append(str(exc))
+            return result
 
     target = config_path.parent / data["path"]
     try:

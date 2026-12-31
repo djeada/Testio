@@ -5,6 +5,8 @@ Defines Python representations of the JSON configuration files.
 from dataclasses import dataclass
 from typing import List, Union
 
+from testio.core.execution.checker import Checker
+
 MAX_WEIGHT = 10_000
 
 
@@ -42,3 +44,4 @@ class TestSuiteConfig:
     tests: List[TestData]
     compile_command: str = ""
     run_command: str = ""
+    checker: Checker | None = None

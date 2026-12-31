@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union
 
 from testio.core.config_parser.data import TestSuiteConfig
+from testio.core.execution.checker import Checker
 from testio.core.execution.command_utils import build_run_command
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ class ExecutionManagerInputData:
     float_tolerance: float | None = None
     weight: int = 1
     submission_file: str = ""
+    checker: Checker | None = None
 
 
 @dataclass
@@ -107,6 +109,8 @@ class ComparisonInputData:
     unordered: bool = False
     ignore_whitespace: bool = False
     float_tolerance: float | None = None
+    checker: Checker | None = None
+    timeout: float = 0
 
 
 class ComparisonResult(Enum):
@@ -118,6 +122,7 @@ class ComparisonResult(Enum):
     MISMATCH = auto()
     EXECUTION_ERROR = auto()
     TIMEOUT = auto()
+    PARTIAL = auto()
 
 
 @dataclass
@@ -132,8 +137,18 @@ class ComparisonOutputData:
     error: str = ""
     result: ComparisonResult = ComparisonResult.MISMATCH
     weight: int = 1
+    credit: float | None = None
+    message: str | None = None
 
-    def to_dict(self) -> Dict[str, Union[str, int]]:
+    def checker_fields(self) -> dict[str, str | float]:
+        if self.credit is None:
+            return {}
+        return {
+            "credit": self.credit,
+            **({"message": self.message} if self.message is not None else {}),
+        }
+
+    def to_dict(self) -> Dict[str, Union[str, int, float]]:
         """
         Converts the object to a dictionary.
         :return: A dictionary representation of the object.
@@ -146,6 +161,7 @@ class ComparisonOutputData:
             "result_name": self.result.name,
             "result": str(self.result),
             **({"weight": self.weight} if self.weight != 1 else {}),
+            **self.checker_fields(),
         }
 
 
@@ -211,18 +227,22 @@ class ExecutionManagerFactory:
         :param config_file: Skip the suite itself when grading its directory
         :return: Dictionary mapping file paths to execution manager data lists
         """
+        checker = test_suite_config.checker
         if Path(path).is_dir():
             file_data_dict = {}
             for file in sorted(Path(path).glob("*")):
                 if file.name.startswith("."):
                     continue
-                if file.is_file() and not (config_file and file.samefile(config_file)):
+                if file.is_file() and not (
+                    (config_file and file.samefile(config_file))
+                    or (checker and file.samefile(checker.path))
+                ):
                     file_data_dict[str(file)] = ExecutionManagerFactory.build_for_file(
                         test_suite_config, str(file)
                     )
             return file_data_dict
 
-        if not Path(path).is_file():
+        if not Path(path).is_file() or (checker and Path(path).samefile(checker.path)):
             return {}
         return {path: ExecutionManagerFactory.build_for_file(test_suite_config, path)}
 
@@ -285,6 +305,7 @@ class ExecutionManagerFactory:
             execution_manager_data = ExecutionManagerInputData(
                 command=command,
                 submission_file=str(path),
+                checker=test_suite_config.checker,
                 input=as_input_lines(test_data.input),
                 output=as_lines(test_data.output),
                 timeout=test_data.timeout,

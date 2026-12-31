@@ -38,6 +38,13 @@ def test_examples_are_schema_and_parser_valid(path):
             "tests": [{"input": "a", "output": "a"}],
         },
         {"run_command": "node", "path": "p.js", "tests": []},
+        {"command": "python3", "path": "p.py", "checker": None, "tests": []},
+        {
+            "command": "python3",
+            "path": "p.py",
+            "checker": "python3 check.py",
+            "tests": [],
+        },
         {
             "compile_command": "gcc {source} -o {output}",
             "path": "p.c",
@@ -56,6 +63,9 @@ def test_valid_configs_accepted_by_both(config):
     "config",
     [
         {"path": "p.py", "tests": []},
+        {"command": "python3", "path": "p.py", "checker": " ", "tests": []},
+        {"command": "python3", "path": "p.py", "checker": True, "tests": []},
+        {"checker": "./check", "path": "p.py", "tests": []},
         {"command": "   ", "path": "p.py", "tests": []},
         {"command": "python3", "path": "   ", "tests": []},
         {"command": "python3", "tests": []},

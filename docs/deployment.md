@@ -133,6 +133,7 @@ with a single-file Python suite. The default `none` retains normal execution.
 Until compiler and runtime support lands, other languages and compilation
 return errors in isolation mode. An unavailable or disallowed bwrap also
 fails the run without retrying outside the sandbox.
+With bubblewrap enabled, `run` and `batch` reject suites with a `checker` before running any submission.
 
 The caller supplies the submission path and working directory. Only that
 file is mounted read-only. A new temporary filesystem provides a private

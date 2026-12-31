@@ -40,6 +40,35 @@ def test_pre_weight_reports_are_still_readable():
     assert Grade.from_results([]).score == 0
 
 
+@pytest.mark.parametrize(
+    "credits,weight,points",
+    [
+        ([0.1, 0.2, 0.3], 1, 0.6),
+        ([0.3], 3, 0.9),
+        ([0.5], 4, 2),
+    ],
+)
+def test_fractional_points_survive_reordering_and_storage(credits, weight, points):
+    cases = [
+        ComparisonOutputData(result=ComparisonResult.PARTIAL, weight=weight, credit=c)
+        for c in credits
+    ]
+    grade = Grade.from_results(cases)
+    assert grade == Grade(points, weight * len(cases))
+    assert type(grade.earned_points) is type(points)
+    assert grade == Grade.from_results(reversed(cases))
+    assert grade == Grade.from_stored(c.to_dict() for c in cases)
+
+
+def test_null_credit_uses_the_stored_verdict():
+    assert Grade.from_stored(
+        [
+            {"weight": 2, "credit": None, "result_name": "EXECUTION_ERROR"},
+            {"credit": None, "result_name": "MATCH"},
+        ]
+    ) == Grade(1, 3)
+
+
 @pytest.mark.parametrize("weight", [float("inf"), float("nan"), -float("inf")])
 def test_non_finite_weights_are_invalid(weight):
     with pytest.raises(ConfigNotParsable, match="weight"):
