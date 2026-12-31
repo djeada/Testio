@@ -10,18 +10,20 @@ import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from testio.apps.cli.commands.run import process_file
 from testio.apps.cli.output_paths import check_output_paths
 from testio.apps.cli.result_renderer import score_text
 from testio.core.config_parser.parsers import ConfigParser
+from testio.core.execution.checker import CheckerError
 from testio.core.execution.data import (
     ComparisonResult,
     ExecutionManagerFactory,
     ExecutionManagerInputData,
 )
-from testio.core.execution.manager import ExecutionManager
 from testio.core.execution.result_utils import Grade
 
 
@@ -83,15 +85,7 @@ def process_submission(
     :return: Dictionary with student results.
     """
     student_name, file_path, execution_data = args
-    manager = ExecutionManager()
-    results = []
-
-    for data in execution_data:
-        result = manager.run(data)
-        results.append(result)
-
-    total_tests = len(results)
-    passed_tests = len([r for r in results if r.result == ComparisonResult.MATCH])
+    _, results, total_tests, passed_tests, _ = process_file((file_path, execution_data))
 
     return {
         "student_name": student_name,
@@ -109,6 +103,7 @@ def process_submission(
                 "passed": r.result == ComparisonResult.MATCH,
                 "result_type": str(r.result),
                 **({"weight": r.weight} if r.weight != 1 else {}),
+                **r.checker_fields(),
             }
             for r in results
         ],
@@ -116,7 +111,7 @@ def process_submission(
 
 
 def collect_submissions(
-    paths: List[str], config_path: Path | None = None
+    paths: List[str], config_path: Path | None = None, checker_path: Path | None = None
 ) -> List[Tuple[str, str]]:
     """
     Collect all submission files from given paths.
@@ -141,7 +136,8 @@ def collect_submissions(
         for file in files:
             resolved = file.resolve()
             if resolved not in seen and not (
-                config_path and file.samefile(config_path)
+                (config_path and file.samefile(config_path))
+                or (checker_path and file.samefile(checker_path))
             ):
                 submissions.append((file.stem, str(file)))
                 seen.add(resolved)
@@ -150,9 +146,11 @@ def collect_submissions(
 
 
 def _show_points(results: List[Dict[str, Any]]) -> bool:
-    """Keep the original report columns for one-point suites and old results."""
+    """Show points when test counts alone don't describe the grade."""
     return any(
-        r.get("total_points", r["total_tests"]) != r["total_tests"] for r in results
+        r.get("total_points", r["total_tests"]) != r["total_tests"]
+        or r.get("earned_points", r["passed_tests"]) != r["passed_tests"]
+        for r in results
     )
 
 
@@ -206,6 +204,10 @@ def generate_csv_report(results: List[Dict[str, Any]], summary: Dict[str, Any]) 
     output = io.StringIO()
     writer = csv.writer(output)
     weighted = _show_points(results)
+    # Preserve the original numeric formatting for suites without a checker.
+    precise = weighted and any(
+        "credit" in case for r in results for case in r.get("test_results", ())
+    )
 
     # Header
     header = [
@@ -225,7 +227,7 @@ def generate_csv_report(results: List[Dict[str, Any]], summary: Dict[str, Any]) 
         row = [
             result["student_name"],
             result["file_path"],
-            result["score"],
+            f'{result["score"]:.2f}' if precise else result["score"],
             result["passed_tests"],
             result["failed_tests"],
             result["total_tests"],
@@ -338,7 +340,7 @@ def execute(args: argparse.Namespace) -> int:
     # Parse configuration
     parser = ConfigParser()
     try:
-        test_suite_config = parser.parse_from_path(config_path)
+        test_suite_config = parser.parse_from_path(config_path, allow_checker=True)
     except Exception as e:
         print(f"Error: Failed to parse config file: {e}")
         return 1
@@ -348,13 +350,17 @@ def execute(args: argparse.Namespace) -> int:
         return 1
 
     # Collect submissions
-    submissions = collect_submissions(args.submissions, config_path)
+    checker = test_suite_config.checker
+    submissions = collect_submissions(
+        args.submissions, config_path, checker.path if checker else None
+    )
     if not submissions:
         print("Error: No submission files found.")
         return 1
-    if args.output and not check_output_paths(
-        [Path(args.output)], [config_path, *(Path(path) for _, path in submissions)]
-    ):
+    inputs = [config_path, *(Path(path) for _, path in submissions)]
+    if checker:
+        inputs.append(checker.path)
+    if args.output and not check_output_paths([Path(args.output)], inputs):
         return 1
 
     if not args.quiet:
@@ -374,18 +380,23 @@ def execute(args: argparse.Namespace) -> int:
         print("Running tests...", file=sys.stderr)
 
     max_workers = args.parallel
-    with ProcessPoolExecutor(max_workers=max_workers) as executor:
-        results = list(executor.map(process_submission, pool_args))
+    try:
+        with ProcessPoolExecutor(max_workers=max_workers) as executor:
+            results = list(executor.map(process_submission, pool_args))
+    except CheckerError as exc:
+        print(f"{exc}. No grades issued.", file=sys.stderr)
+        return 3
 
     # Calculate summary statistics
     scores = [r["score"] for r in results]
     passing = [r for r in results if r["score"] >= 60]
+    score_sum = sum(Fraction(str(s)) for s in scores) if checker else sum(scores)
 
     summary = {
         "generated_at": datetime.now().isoformat(),
         "config_file": str(config_path),
         "total_students": len(results),
-        "average_score": sum(scores) / len(scores) if scores else 0,
+        "average_score": float(score_sum / len(scores)) if scores else 0,
         "highest_score": max(scores) if scores else 0,
         "lowest_score": min(scores) if scores else 0,
         "pass_rate": (len(passing) / len(results) * 100) if results else 0,

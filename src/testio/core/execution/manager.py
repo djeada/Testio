@@ -71,6 +71,8 @@ class ExecutionManager:
             input=display_input,
             expected_output=data_output,
             execution_output=execution_output,
+            checker=data.checker,
+            timeout=data.timeout,
             use_regex=data.use_regex,
             unordered=data.unordered,
             ignore_whitespace=data.ignore_whitespace,

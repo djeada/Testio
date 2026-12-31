@@ -23,6 +23,12 @@
       "description": "Compilation command template. {source} is the source file name and {output} the path of the compiled artifact.",
       "examples": ["gcc {source} -o {output}", "javac {source}"]
     },
+    "checker": {
+      "type": ["string", "null"],
+      "pattern": "\\S",
+      "description": "Local run and batch only. A suite-relative checker file, optionally preceded by an interpreter. Receives input, expected and actual files.",
+      "examples": ["python3 check.py", "./check"]
+    },
     "path": {
       "type": "string",
       "minLength": 1,

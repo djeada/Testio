@@ -19,6 +19,7 @@ from typing import Any, Dict, List
 
 from testio.apps.cli.string_consts import COLOR_CODES, REPORT_MESSAGES
 from testio.core.execution.data import ComparisonOutputData, ComparisonResult
+from testio.core.execution.result_utils import Grade
 
 # Maps each ComparisonResult to its rendering configuration.
 # Keys: color, header, show_input, show_expected, show_output, show_error
@@ -34,6 +35,14 @@ _RENDER_CONFIG: dict = {
     ComparisonResult.MISMATCH: {
         "color": COLOR_CODES.FAIL,
         "header": REPORT_MESSAGES.TEST_FAILED,
+        "show_input": True,
+        "show_expected": True,
+        "show_output": True,
+        "show_error": False,
+    },
+    ComparisonResult.PARTIAL: {
+        "color": COLOR_CODES.WARNING,
+        "header": "Partial credit",
         "show_input": True,
         "show_expected": True,
         "show_output": True,
@@ -67,10 +76,14 @@ def _use_color() -> bool:
     return sys.stdout.isatty()
 
 
-def point_label(weight: int, passed: bool | None = None) -> str:
+def point_label(
+    weight: int, passed: bool | None = None, *, earned: float | None = None
+) -> str:
     """Show available points before grading, then earned and available points."""
     label = "1 point" if weight == 1 else f"{weight} points"
-    return label if passed is None else f"{weight if passed else 0}/{label}"
+    if passed is not None:
+        earned = weight if passed else 0
+    return label if earned is None else f"{earned}/{label}"
 
 
 def score_text(score: float, weighted: bool) -> str:
@@ -104,10 +117,19 @@ class ResultRenderer:
 
         color = _use_color()
         number = f"#{i}"
+        header = cfg["header"]
+        partial = comparison_output_data.result == ComparisonResult.PARTIAL
+        credit = comparison_output_data.credit
+        if partial and credit is not None:
+            header += f": {credit}"
         if show_points:
-            passed = comparison_output_data.result == ComparisonResult.MATCH
-            number += f" ({point_label(comparison_output_data.weight, passed)})"
-        lines = [cfg["color"] if color else "", f"{number} {cfg['header']}"]
+            earned = (
+                None
+                if partial and credit is None
+                else Grade.from_results([comparison_output_data]).earned_points
+            )
+            number += f" ({point_label(comparison_output_data.weight, earned=earned)})"
+        lines = [cfg["color"] if color else "", f"{number} {header}"]
 
         if cfg["show_input"]:
             lines.append(
@@ -151,7 +173,7 @@ class ResultRenderer:
 #     "total_tests": int,
 #     "passed_tests": int,
 #     "pass_rate": float,
-#     "score": float, "earned_points": int, "total_points": int,
+#     "score": float, "earned_points": int | float, "total_points": int,
 #     "tests": [{"input": str, "expected_output": str, "output": str,
 #                "error": str, "result_name": str, "result": str, "weight": int}, ...]
 #   }
@@ -159,7 +181,7 @@ class ResultRenderer:
 # ``summary`` shape:
 #   {"files_tested": int, "total_tests": int, "passed": int, "failed": int,
 #    "pass_rate": float, "config_file": str, "score": float,
-#    "earned_points": int, "total_points": int}
+#    "earned_points": int | float, "total_points": int}
 # ---------------------------------------------------------------------------
 
 
